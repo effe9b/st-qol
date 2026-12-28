@@ -15,8 +15,13 @@ let root = null;
 let speaker = null;
 /** @type {SpriteSet[]} */
 let sets = [];
-/** Open set and expression. Without them, the list of sets is shown. */
+/**
+ * What is open: a set, its default expressions, and one expression. Without a set, the list of sets is shown.
+ * @type {{ path: string, emotions?: boolean, label: string }}
+ */
 let view = { path: '', label: '' };
+/** @type {WeakMap<Element, Sprite[]>} Images behind each tile */
+const tileSprites = new WeakMap();
 let isVisible = false;
 let needsLoading = true;
 let loadCount = 0;
@@ -264,6 +269,16 @@ function pickMember(avatarFile) {
     load();
 }
 
+function openEmotions() {
+    view.emotions = true;
+    render({ scroll: true });
+}
+
+/** @returns {boolean} Whether the user added this expression */
+function isCustom(label) {
+    return Boolean(getContext().extensionSettings.expressions?.custom?.includes(label));
+}
+
 /** @param {SpriteGroup} group */
 function openGroup(group) {
     if (group.sprites.length === 1) return showSprite(group.label, group.sprites[0]);
@@ -283,6 +298,7 @@ async function showSprite(label, sprite) {
 
 function goBack() {
     if (view.label) view.label = '';
+    else if (view.emotions) view.emotions = false;
     else view.path = '';
     render({ scroll: true });
 }
@@ -367,12 +383,12 @@ function createIconButton(icon, title, onClick) {
 /**
  * @param {object} options
  * @param {Sprite} [options.sprite] Preview image
+ * @param {Sprite[]} [options.sprites] All images behind the tile. Their number is shown when there is more than one
  * @param {string} options.label
- * @param {number} [options.count] Shown in the corner when there is more than one image
  * @param {boolean} [options.active]
  * @param {() => void} options.onClick
  */
-function createTile({ sprite, label, count = 1, active = false, onClick }) {
+function createTile({ sprites = [], sprite = sprites[0], label, active = false, onClick }) {
     const tile = createElement('button', 'sprite-set-tile');
     tile.type = 'button';
     tile.title = label;
@@ -384,16 +400,16 @@ function createTile({ sprite, label, count = 1, active = false, onClick }) {
         image.loading = 'lazy';
         image.decoding = 'async';
         image.src = sprite.src;
-        image.dataset.src = sprite.src;
         tile.append(image);
     }
     tile.append(createElement('span', 'sprite-set-label', label));
-    if (count > 1) tile.append(createElement('span', 'sprite-set-count', String(count)));
+    if (sprites.length > 1) tile.append(createElement('span', 'sprite-set-count', String(sprites.length)));
+    tileSprites.set(tile, sprites);
     tile.addEventListener('click', onClick);
     return tile;
 }
 
-/** @param {SpriteSet} set */
+/** @param {{ groups: SpriteGroup[] }} set */
 function getPreview(set) {
     const fallback = getContext().extensionSettings.expressions?.fallback_expression;
     for (const label of [fallback, ...PREVIEW_LABELS]) {
@@ -422,18 +438,31 @@ function render({ scroll = false } = {}) {
         grid.append(...sets.map(x => createTile({
             sprite: getPreview(x),
             label: x.name,
-            count: x.groups.reduce((sum, { sprites }) => sum + sprites.length, 0),
+            sprites: x.groups.flatMap(({ sprites }) => sprites),
             active: x.path === speaker.activePath,
             onClick: () => openSet(x),
         })));
     } else {
-        header.append(
-            createIconButton('fa-arrow-left', t`Back`, goBack),
-            createElement('strong', '', group ? `${set.name} / ${group.label}` : set.name),
-        );
-        grid.append(...group
-            ? group.sprites.map(x => createTile({ sprite: x, label: x.title, onClick: () => showSprite(group.label, x) }))
-            : set.groups.map(x => createTile({ sprite: x.sprites[0], label: x.label, count: x.sprites.length, onClick: () => openGroup(x) })));
+        const emotions = set.groups.filter(x => !isCustom(x.label));
+        const createGroupTile = (/** @type {SpriteGroup} */ x) => createTile({ sprites: x.sprites, label: x.label, onClick: () => openGroup(x) });
+        const title = [set.name, view.emotions && t`Emotions`, group?.label].filter(Boolean).join(' / ');
+        header.append(createIconButton('fa-arrow-left', t`Back`, goBack), createElement('strong', '', title));
+
+        if (group) {
+            grid.append(...group.sprites.map(x => createTile({ sprites: [x], label: x.title, onClick: () => showSprite(group.label, x) })));
+        } else if (view.emotions) {
+            grid.append(...emotions.map(createGroupTile));
+        } else {
+            if (emotions.length) {
+                grid.append(createTile({
+                    sprite: getPreview({ groups: emotions }),
+                    sprites: emotions.flatMap(x => x.sprites),
+                    label: t`Emotions`,
+                    onClick: openEmotions,
+                }));
+            }
+            grid.append(...set.groups.filter(x => isCustom(x.label)).map(createGroupTile));
+        }
     }
     if (!isFullList && !grid.childElementCount) grid.append(createElement('small', '', t`No sprites found.`));
 
@@ -451,15 +480,12 @@ function render({ scroll = false } = {}) {
     if (scroll && root.getBoundingClientRect().top < 0) root.scrollIntoView({ block: 'start' });
 }
 
-/** Marks the sprite that is shown now, or the expression it belongs to. */
+/** Marks the sprite that is shown now, or the tile it is behind. */
 function markShownSprite() {
-    const set = sets.find(x => x.path === view.path);
-    if (!root || !set) return;
+    if (!root || !view.path) return;
     const shown = shownSprites.get(speaker.base)?.src;
-    const group = set.groups.find(x => x.sprites.some(({ src }) => src === shown));
-    const target = view.label ? shown : group?.sprites[0].src;
     for (const tile of root.querySelectorAll('.sprite-set-tile')) {
-        const isActive = Boolean(target) && tile.querySelector('img')?.dataset.src === target;
+        const isActive = Boolean(shown) && tileSprites.get(tile).some(x => x.src === shown);
         tile.classList.toggle('active', isActive);
         tile.setAttribute('aria-pressed', String(isActive));
     }

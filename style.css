@@ -71,7 +71,9 @@
     flex: 1;
     min-height: 0;
     display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    /* Rows would shrink to fit the screen otherwise, because the panels hide their overflow */
+    grid-auto-rows: max-content;
     align-content: start;
     gap: 10px;
     padding: 4px 12px 16px;
@@ -93,11 +95,11 @@
     cursor: pointer;
 }
 
-/* 3:4 panels. With `aspect-ratio`, grid rows can end up shorter than the panels */
+/* 2:3 panels */
 .greeting-gallery-tile::before {
     content: '';
     display: block;
-    padding-top: 133.33%;
+    padding-top: 150%;
 }
 
 .greeting-gallery-tile:focus-visible,
@@ -137,25 +139,31 @@
 
 .greeting-gallery-snippet {
     position: absolute;
-    inset: 42px 10px 10px;
+    inset: 42px 10px auto;
     display: -webkit-box;
     overflow: hidden;
-    font-size: 14px;
-    line-height: 1.35;
-    overflow-wrap: anywhere;
+    font-size: max(17px, calc(var(--mainFontSize) * 1.1));
+    line-height: 1.3;
+    overflow-wrap: break-word;
     -webkit-box-orient: vertical;
-    -webkit-line-clamp: 7;
-    line-clamp: 7;
+    -webkit-line-clamp: 9;
+    line-clamp: 9;
 }
 
 .greeting-gallery-tile.has-image .greeting-gallery-snippet {
     inset: auto 0 0;
-    padding: 28px 10px 0;
-    border-bottom: 10px solid rgba(0, 0, 0, 0.8);
+    padding: 40px 10px 0;
+    border-bottom: 10px solid rgba(0, 0, 0, 0.85);
     color: white;
-    background: linear-gradient(transparent, rgba(0, 0, 0, 0.8));
-    -webkit-line-clamp: 2;
-    line-clamp: 2;
+    background: linear-gradient(transparent, rgba(0, 0, 0, 0.7) 40px, rgba(0, 0, 0, 0.85));
+    -webkit-line-clamp: 4;
+    line-clamp: 4;
+}
+
+@media screen and (min-width: 1001px) {
+    .greeting-gallery-grid {
+        grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+    }
 }
 
 .greeting-gallery-backdrop {
@@ -189,6 +197,17 @@ body.greeting-gallery-backdrop-shown #chat .mes {
     margin-top: 55dvh;
     border-radius: 12px;
     background: linear-gradient(var(--SmartThemeBlurTintColor), var(--SmartThemeBlurTintColor)), rgba(20, 20, 22, 0.75);
+}
+
+/* Sprites would cover the image. They appear with the first message. */
+body.greeting-gallery-backdrop-shown #expression-wrapper,
+body.greeting-gallery-backdrop-shown #visual-novel-wrapper {
+    visibility: hidden !important;
+}
+
+/* In Visual Novel mode, the chat already is in the lower part of the screen */
+body.waifuMode.greeting-gallery-backdrop-shown #chat .mes {
+    margin-top: 0;
 }
 
 /* Sprite Set Gallery */
@@ -355,4 +374,40 @@ body.greeting-gallery-backdrop-shown #chat .mes {
     font-size: 13px;
     line-height: 24px;
     text-align: center;
+}
+
+/* Sprite View */
+
+#sprite_view {
+    position: fixed;
+    top: var(--topBarBlockSize);
+    left: 0;
+    width: 100vw;
+    width: 100dvw;
+    height: calc(100vh - var(--topBarBlockSize));
+    height: calc(100dvh - var(--topBarBlockSize));
+    object-fit: contain;
+    object-position: bottom;
+    /* Above the background, below the button */
+    z-index: 1;
+    pointer-events: none;
+}
+
+/* `visibility` keeps the scroll position of the chat and the place of the button */
+body.sprite-view-active #chat,
+body.sprite-view-active #chat *,
+body.sprite-view-active #form_sheld,
+body.sprite-view-active #form_sheld *,
+body.sprite-view-active #expression-wrapper,
+body.sprite-view-active #visual-novel-wrapper,
+body.sprite-view-active .greeting-gallery-backdrop {
+    visibility: hidden !important;
+}
+
+body.sprite-view-active #form_sheld [data-action-id="qol-tweaks:sprite-view"] {
+    visibility: visible !important;
+    border-radius: 8px;
+    color: white;
+    background: rgba(0, 0, 0, 0.6);
+    opacity: 1;
 }

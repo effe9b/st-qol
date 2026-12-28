@@ -14,7 +14,7 @@ Remove the separate extensions **Greeting Gallery** and **Sprite Set Gallery** f
 
 Shows a character's starting messages as full-screen image panels when a new chat opens.
 
-- Tap a panel to select that message. Its image fills the screen below the top bar until the first message is sent.
+- Tap a panel to select that message. Its image fills the screen below the top bar until the first message is sent. Character sprites appear after that.
 - Each panel uses the first image in its message. To use another one, tap the pencil, then the panel, and paste an image URL.
 - Open the gallery again from the wand menu: **Starting messages**. This works until the first message is sent.
 
@@ -27,7 +27,7 @@ Image URLs are saved in the character card (`data.extensions.greeting_gallery`) 
 Replaces the long sprite list of **Character Expressions** with three levels of previews:
 
 1. **Sprite sets**: the main folder of the character and its subfolders. Tap one to use it and see its expressions.
-2. **Expressions**: one preview for each expression. The number shows how many images it has.
+2. **Expressions**: **Emotions** contains all default expressions. Custom expressions are next to it, with one preview for each. The number shows how many images it has.
 3. **Images**: all images of one expression, such as `sadness-1` and `sadness-2`. Tap one to show it.
 
 An expression with a single image is shown right away. Images are shown when their name starts with a known expression: a default one, or one from **Custom Expressions**.
@@ -38,6 +38,10 @@ An expression with a single image is shown right away. Images are shown when the
 
 **Upload and delete:** the list button switches to the built-in list. In group chats, it is available for the last speaker.
 
+## Sprite View
+
+The portrait button beside the message input hides the chat and shows the current sprite on the whole screen below the top bar. Select it again to return to the chat. The sprite follows expression changes.
+
 ## Files
 
-`index.js` starts the tweaks. Each tweak has its own file: `greeting-gallery.js` and `sprite-set-gallery.js`.
+`index.js` starts the tweaks. Each tweak has its own file: `greeting-gallery.js`, `sprite-set-gallery.js` and `sprite-view.js`.
