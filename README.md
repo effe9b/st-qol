@@ -1,1 +1,43 @@
-# st-qol
+# QoL Tweaks
+
+SillyTavern extension with interface tweaks for phones and desktop. Requires SillyTavern 1.20.1 or newer.
+
+## Install
+
+In SillyTavern, open **Extensions**, select **Install extension** and paste the link of this repository.
+
+Without a repository: put this folder into `data/<user>/extensions/` and reload the page.
+
+Remove the separate extensions **Greeting Gallery** and **Sprite Set Gallery** first. Their saved images and folders are used by this one.
+
+## Greeting Gallery
+
+Shows a character's starting messages as full-screen image panels when a new chat opens.
+
+- Tap a panel to select that message. Its image fills the screen below the top bar until the first message is sent.
+- Each panel uses the first image in its message. To use another one, tap the pencil, then the panel, and paste an image URL.
+- Open the gallery again from the wand menu: **Starting messages**. This works until the first message is sent.
+
+SillyTavern blocks external images by default. Allow them for a character with **Ext. Media**.
+
+Image URLs are saved in the character card (`data.extensions.greeting_gallery`) and are included when the card is exported.
+
+## Sprite Set Gallery
+
+Replaces the long sprite list of **Character Expressions** with three levels of previews:
+
+1. **Sprite sets**: the main folder of the character and its subfolders. Tap one to use it and see its expressions.
+2. **Expressions**: one preview for each expression. The number shows how many images it has.
+3. **Images**: all images of one expression, such as `sadness-1` and `sadness-2`. Tap one to show it.
+
+An expression with a single image is shown right away. Images are shown when their name starts with a known expression: a default one, or one from **Custom Expressions**.
+
+**Subfolders:** SillyTavern cannot list subfolders. Add their names with the folder button, separated by commas. Each name has to be added only once and is checked for every character. Folders used as a **Sprite Folder Override** are added automatically.
+
+**Group chats:** tap an avatar to manage the sprites of that member. Pick the last speaker to follow the chat again.
+
+**Upload and delete:** the list button switches to the built-in list. In group chats, it is available for the last speaker.
+
+## Files
+
+`index.js` starts the tweaks. Each tweak has its own file: `greeting-gallery.js` and `sprite-set-gallery.js`.

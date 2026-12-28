@@ -1,0 +1,13 @@
+{
+    "display_name": "QoL Tweaks",
+    "loading_order": 100,
+    "js": "index.js",
+    "css": "style.css",
+    "author": "",
+    "version": "1.0.0",
+    "minimum_client_version": "1.20.1",
+    "hooks": {
+        "activate": "onActivate",
+        "clean": "onClean"
+    }
+}
