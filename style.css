@@ -447,6 +447,7 @@ body.sprite-view-active #form_sheld,
 body.sprite-view-active #form_sheld *,
 body.sprite-view-active #expression-wrapper,
 body.sprite-view-active #visual-novel-wrapper,
+body.sprite-view-active #group_sprites,
 body.sprite-view-active .greeting-gallery-backdrop {
     visibility: hidden !important;
 }
@@ -456,5 +457,21 @@ body.sprite-view-active #form_sheld [data-action-id="qol-tweaks:sprite-view"] {
     border-radius: 8px;
     color: white;
     background: rgba(0, 0, 0, 0.6);
+    opacity: 1;
+}
+
+/* Group Sprites */
+
+#group_sprites img {
+    position: fixed;
+    max-width: none;
+    opacity: 0;
+    /* Above the background. The active sprite comes later in the page, so it is in front. */
+    z-index: 0;
+    pointer-events: none;
+    transition: opacity 0.2s;
+}
+
+#group_sprites img.placed {
     opacity: 1;
 }

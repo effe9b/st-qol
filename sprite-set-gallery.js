@@ -62,7 +62,7 @@ function getOverrides() {
  * Finds the character the same way as Character Expressions: the last one who spoke.
  * @returns {Speaker|null}
  */
-function findSpeaker() {
+export function findSpeaker() {
     const { chat, characters, characterId, groupId, name2 } = getContext();
     const message = chat.findLast(x => !x.is_user && !x.is_system && x.extra?.type !== 'narrator');
     const avatarFile = groupId
@@ -73,7 +73,7 @@ function findSpeaker() {
 }
 
 /** @returns {Speaker} */
-function createSpeaker(avatarFile, base) {
+export function createSpeaker(avatarFile, base) {
     const avatar = avatarFile.replace(/\.[^/.]+$/, '');
     const activePath = getOverrides().find(x => x.name === avatar)?.path || base;
     return { avatarFile, avatar, base, activePath };
@@ -103,7 +103,7 @@ const collator = new Intl.Collator(undefined, { numeric: true, sensitivity: 'bas
  * @param {string[]} labels Expressions that can be shown
  * @returns {Promise<SpriteGroup[]>}
  */
-async function fetchGroups(path, labels) {
+export async function fetchGroups(path, labels) {
     const response = await fetch(`/api/sprites/get?name=${encodeURIComponent(path)}`);
     if (!response.ok) throw new Error(`Could not load sprites of ${path}: ${response.status}`);
 
@@ -423,7 +423,7 @@ function createTile({ sprites = [], sprite = sprites[0], label, active = false, 
 }
 
 /** @param {{ groups: SpriteGroup[] }} set */
-function getPreview(set) {
+export function getPreview(set) {
     const fallback = getContext().extensionSettings.expressions?.fallback_expression;
     for (const label of [fallback, ...PREVIEW_LABELS]) {
         const group = set.groups.find(x => x.label === label);

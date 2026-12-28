@@ -45,6 +45,10 @@ An expression with a single image is shown right away. Images are shown when the
 
 The portrait button beside the message input hides the chat and shows the current sprite on the whole screen below the top bar. On upright screens, the sprite is enlarged to fill it, and cropped where it does not fit. Select it again to return to the chat. The sprite follows expression changes.
 
+## Group Sprites
+
+On phones in Visual Novel mode, group chats also show the sprites of two other members behind the active one, each in one half of the screen. In larger groups, these are the members who spoke last. Members who did not speak yet fill the free places.
+
 ## Files
 
-`index.js` starts the tweaks. Each tweak has its own file: `greeting-gallery.js`, `sprite-set-gallery.js` and `sprite-view.js`.
+`index.js` starts the tweaks. Each tweak has its own file: `greeting-gallery.js`, `sprite-set-gallery.js`, `group-sprites.js` and `sprite-view.js`.
