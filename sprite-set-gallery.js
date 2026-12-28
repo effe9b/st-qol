@@ -1,4 +1,5 @@
 const MODULE_NAME = 'sprite_set_gallery';
+const PICKER_ACTION_ID = 'qol-tweaks:sprite-picker';
 const ACTIVE_CLASS = 'sprite-set-gallery-active';
 /** Expressions that represent a set best, after the fallback expression of the user */
 const PREVIEW_LABELS = ['neutral', 'joy'];
@@ -11,6 +12,8 @@ const PROBE_BATCH_SIZE = 8;
 
 /** @type {HTMLElement|null} */
 let root = null;
+/** @type {HTMLElement|null} Panel above the chat bar. While it is open, it contains the gallery. */
+let panel = null;
 /** @type {Speaker|null} */
 let speaker = null;
 /** @type {SpriteSet[]} */
@@ -269,6 +272,16 @@ function pickMember(avatarFile) {
     load();
 }
 
+/**
+ * Shows the sprite, and closes the panel so that the sprite can be seen.
+ * @param {string} label
+ * @param {Sprite} sprite
+ */
+function pickSprite(label, sprite) {
+    showSprite(label, sprite);
+    closePanel();
+}
+
 function openEmotions() {
     view.emotions = true;
     render({ scroll: true });
@@ -281,7 +294,7 @@ function isCustom(label) {
 
 /** @param {SpriteGroup} group */
 function openGroup(group) {
-    if (group.sprites.length === 1) return showSprite(group.label, group.sprites[0]);
+    if (group.sprites.length === 1) return pickSprite(group.label, group.sprites[0]);
     view.label = group.label;
     render({ scroll: true });
 }
@@ -422,7 +435,8 @@ function getPreview(set) {
 function render({ scroll = false } = {}) {
     if (!root) return;
     const { t } = getContext();
-    const isFullList = !document.getElementById('expressions_container').classList.contains(ACTIVE_CLASS);
+    // The built-in list stays in the extensions tab
+    const isFullList = !panel && !document.getElementById('expressions_container').classList.contains(ACTIVE_CLASS);
     const set = sets.find(x => x.path === view.path);
     const group = set?.groups.find(x => x.label === view.label);
     if (!set) view = { path: '', label: '' };
@@ -445,11 +459,11 @@ function render({ scroll = false } = {}) {
     } else {
         const emotions = set.groups.filter(x => !isCustom(x.label));
         const createGroupTile = (/** @type {SpriteGroup} */ x) => createTile({ sprites: x.sprites, label: x.label, onClick: () => openGroup(x) });
-        const title = [set.name, view.emotions && t`Emotions`, group?.label].filter(Boolean).join(' / ');
+        const title = [set.name, view.emotions && t`emotions`, group?.label].filter(Boolean).join(' / ');
         header.append(createIconButton('fa-arrow-left', t`Back`, goBack), createElement('strong', '', title));
 
         if (group) {
-            grid.append(...group.sprites.map(x => createTile({ sprites: [x], label: x.title, onClick: () => showSprite(group.label, x) })));
+            grid.append(...group.sprites.map(x => createTile({ sprites: [x], label: x.title, onClick: () => pickSprite(group.label, x) })));
         } else if (view.emotions) {
             grid.append(...emotions.map(createGroupTile));
         } else {
@@ -457,7 +471,7 @@ function render({ scroll = false } = {}) {
                 grid.append(createTile({
                     sprite: getPreview({ groups: emotions }),
                     sprites: emotions.flatMap(x => x.sprites),
-                    label: t`Emotions`,
+                    label: t`emotions`,
                     onClick: openEmotions,
                 }));
             }
@@ -470,14 +484,79 @@ function render({ scroll = false } = {}) {
     toggle.classList.toggle('active', isFullList);
     toggle.setAttribute('aria-pressed', String(isFullList));
     // The built-in list only works for the last speaker
-    if (isFullList || isLastSpeaker()) header.append(toggle);
+    if (!panel && (isFullList || isLastSpeaker())) header.append(toggle);
+    if (panel) header.append(createIconButton('fa-xmark', t`Close`, closePanel));
 
     const picker = isFullList ? null : createMemberPicker();
     const pickerScroll = root.querySelector('.sprite-set-members')?.scrollLeft ?? 0;
     root.replaceChildren(...[picker, header, isFullList ? null : grid].filter(Boolean));
     if (picker) picker.scrollLeft = pickerScroll;
     markShownSprite();
-    if (scroll && root.getBoundingClientRect().top < 0) root.scrollIntoView({ block: 'start' });
+    if (scroll && panel) panel.scrollTop = 0;
+    else if (scroll && root.getBoundingClientRect().top < 0) root.scrollIntoView({ block: 'start' });
+}
+
+/* Panel */
+
+/** Fills the space between the top bar and the chat bar, also when the keyboard opens or the input grows. */
+function placePanel() {
+    if (!panel) return;
+    const top = document.getElementById('top-bar').getBoundingClientRect().bottom;
+    const form = document.getElementById('form_sheld').getBoundingClientRect();
+    panel.style.top = `${top}px`;
+    panel.style.left = `${form.left}px`;
+    panel.style.width = `${form.width}px`;
+    panel.style.height = `${Math.max(form.top - top, 0)}px`;
+}
+
+function updatePanelButton() {
+    document.querySelector(`[data-action-id="${PICKER_ACTION_ID}"]`)?.setAttribute('aria-expanded', String(Boolean(panel)));
+}
+
+function openPanel() {
+    panel = createElement('div', '');
+    panel.id = 'sprite_set_panel';
+    panel.append(root);
+    document.body.append(panel);
+    // Closes the keyboard on phones
+    if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
+    placePanel();
+    render();
+    updatePanelButton();
+}
+
+/** Puts the gallery back into the extensions tab. */
+function closePanel() {
+    if (!panel) return;
+    document.getElementById('image_list').before(root);
+    panel.remove();
+    panel = null;
+    render();
+    updatePanelButton();
+}
+
+function initPanel() {
+    const { actions, t } = getContext();
+    actions.register(PICKER_ACTION_ID, {
+        place: 'input',
+        label: t`Select a sprite`,
+        icon: 'fa-masks-theater',
+        run: () => panel ? closePanel() : openPanel(),
+    });
+    updatePanelButton();
+
+    new ResizeObserver(placePanel).observe(document.getElementById('form_sheld'));
+    window.addEventListener('resize', placePanel);
+    document.addEventListener('keydown', event => {
+        if (event.key !== 'Escape' || !panel || document.querySelector('dialog[open]')) return;
+        event.preventDefault();
+        event.stopPropagation();
+        closePanel();
+    }, true);
+    // The extensions tab needs the gallery back, and the full-screen sprite would be behind the panel
+    document.addEventListener('click', event => {
+        if (event.target instanceof Element && event.target.closest('#top-settings-holder, [data-action-id="qol-tweaks:sprite-view"]')) closePanel();
+    }, true);
 }
 
 /** Marks the sprite that is shown now, or the tile it is behind. */
@@ -512,6 +591,7 @@ function mount() {
     list.before(root);
     document.getElementById('expressions_container').classList.add(ACTIVE_CLASS);
     render();
+    initPanel();
 
     new IntersectionObserver(entries => {
         isVisible = entries.at(-1).isIntersecting;
@@ -535,6 +615,7 @@ export function initSpriteSetGallery() {
     // Members were added or removed
     eventSource.on(eventTypes.GROUP_UPDATED, () => followSpeaker() || render());
     eventSource.on(eventTypes.CHAT_CHANGED, () => {
+        closePanel();
         shownSprites.clear();
         pickedAvatar = '';
         view = { path: '', label: '' };

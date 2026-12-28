@@ -28,10 +28,12 @@ Image URLs are saved in the character card (`data.extensions.greeting_gallery`) 
 Replaces the long sprite list of **Character Expressions** with three levels of previews:
 
 1. **Sprite sets**: the main folder of the character and its subfolders. Tap one to use it and see its expressions.
-2. **Expressions**: **Emotions** contains all default expressions. Custom expressions are next to it, with one preview for each. The number shows how many images it has.
+2. **Expressions**: **emotions** contains all default expressions. Custom expressions are next to it, with one preview for each. The number shows how many images it has.
 3. **Images**: all images of one expression, such as `sadness-1` and `sadness-2`. Tap one to show it.
 
 An expression with a single image is shown right away. Images are shown when their name starts with a known expression: a default one, or one from **Custom Expressions**.
+
+**From the chat:** the masks button beside the message input opens the same previews above the chat bar. The panel closes when you select an image, and opens at the same place the next time.
 
 **Subfolders:** SillyTavern cannot list subfolders. Add their names with the folder button, separated by commas. Each name has to be added only once and is checked for every character. Folders used as a **Sprite Folder Override** are added automatically.
 
