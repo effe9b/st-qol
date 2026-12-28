@@ -1,6 +1,11 @@
 /** Key in the character card (`data.extensions`) and in the chat metadata. */
 const MODULE_NAME = 'greeting_gallery';
 const BACKDROP_CLASS = 'greeting-gallery-backdrop-shown';
+const CHAT_HIDDEN_CLASS = 'greeting-gallery-chat-hidden';
+/** How far to scroll over the image until the chat appears, in pixels */
+const REVEAL_DISTANCE = 40;
+/** Scrolling in these does not count */
+const SCROLL_IGNORED = '#top-bar, #top-settings-holder, .drawer-content, #form_sheld, #options, .options-content, dialog, .popup, #greeting_gallery';
 const IMAGE_PATTERNS = [
     /<img\b[^>]*?\bsrc\s*=\s*["']([^"']+)["']/i,
     /!\[[^\]]*\]\(\s*<?([^\s)>]+)/,
@@ -15,6 +20,9 @@ const SNIPPET_LENGTH = 160;
 let gallery = null;
 let editing = false;
 let activated = false;
+/** @type {{ x: number, y: number }|null} Where the finger touched the image */
+let touchStart = null;
+let wheelDistance = 0;
 
 const getContext = () => SillyTavern.getContext();
 
@@ -122,7 +130,10 @@ function hideBackdrop() {
 /** Shows the image of the selected greeting while the chat is unstarted, and removes it otherwise. */
 function updateBackdrop() {
     const greeting = isUnstartedChat() ? getGreetings()[getContext().chat[0].swipe_id ?? 0] : null;
-    if (!greeting?.url || !isAllowed(greeting.url)) return hideBackdrop();
+    if (!greeting?.url || !isAllowed(greeting.url)) {
+        revealChat();
+        return hideBackdrop();
+    }
 
     const current = document.getElementById('greeting_gallery_backdrop');
     if (current?.getAttribute('src') === greeting.url) return;
@@ -132,7 +143,11 @@ function updateBackdrop() {
     image.id = 'greeting_gallery_backdrop';
     image.className = 'greeting-gallery-backdrop';
     image.alt = '';
-    image.addEventListener('error', () => image.id && hideBackdrop());
+    image.addEventListener('error', () => {
+        if (!image.id) return;
+        revealChat();
+        hideBackdrop();
+    });
     image.src = greeting.url;
     document.body.append(image);
     document.body.classList.add(BACKDROP_CLASS);
@@ -155,6 +170,42 @@ function scrollToStart() {
     setTimeout(scroll, 400);
 }
 
+/** Shows only the image. The chat appears when the user scrolls. */
+function hideChat() {
+    touchStart = null;
+    wheelDistance = 0;
+    document.body.classList.add(CHAT_HIDDEN_CLASS);
+}
+
+function revealChat() {
+    document.body.classList.remove(CHAT_HIDDEN_CLASS);
+}
+
+/** @returns {boolean} Whether the event is on the image while the chat is hidden */
+function isOnImage(event) {
+    const { classList } = document.body;
+    return classList.contains(CHAT_HIDDEN_CLASS) && classList.contains(BACKDROP_CLASS) && !gallery
+        && !(event.target instanceof Element && event.target.closest(SCROLL_IGNORED));
+}
+
+function onTouchStart(event) {
+    const { clientX: x, clientY: y } = event.touches[0];
+    touchStart = event.touches.length === 1 && isOnImage(event) ? { x, y } : null;
+}
+
+function onTouchMove(event) {
+    if (!touchStart || !isOnImage(event)) return;
+    const x = Math.abs(event.touches[0].clientX - touchStart.x);
+    const y = Math.abs(event.touches[0].clientY - touchStart.y);
+    if (y >= REVEAL_DISTANCE && y > x) revealChat();
+}
+
+function onWheel(event) {
+    if (!isOnImage(event)) return;
+    wheelDistance += Math.abs(event.deltaY);
+    if (wheelDistance >= REVEAL_DISTANCE) revealChat();
+}
+
 /* Gallery */
 
 function closeGallery() {
@@ -172,6 +223,7 @@ function markPicked() {
 function dismissGallery() {
     markPicked();
     closeGallery();
+    hideChat();
     updateBackdrop();
 }
 
@@ -295,6 +347,10 @@ function openGallery() {
 
 /** On the document, because focus can move out of the gallery while the chat finishes loading. */
 function onKeyDown(event) {
+    if (['ArrowDown', 'ArrowUp', 'PageDown', 'PageUp', 'End', ' '].includes(event.key) && event.target === document.body && isOnImage(event)) {
+        revealChat();
+        return;
+    }
     if (event.key !== 'Escape' || !gallery || document.querySelector('dialog[open]')) return;
     event.preventDefault();
     event.stopPropagation();
@@ -309,6 +365,7 @@ function openFromMenu() {
 
 function onChatChanged() {
     closeGallery();
+    hideChat();
     updateBackdrop();
     if (!isUnstartedChat() || getContext().chatMetadata[MODULE_NAME]?.picked) return;
     if (getGreetings().length > 1) openGallery();
@@ -329,6 +386,9 @@ export function initGreetingGallery() {
         eventSource.on(eventTypes[name], onChatProgress);
     }
     document.addEventListener('keydown', onKeyDown, true);
+    document.addEventListener('touchstart', onTouchStart, { capture: true, passive: true });
+    document.addEventListener('touchmove', onTouchMove, { capture: true, passive: true });
+    document.addEventListener('wheel', onWheel, { capture: true, passive: true });
     actions.register('greeting-gallery:open', {
         place: 'wand',
         label: t`Starting messages`,

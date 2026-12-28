@@ -185,18 +185,26 @@
     opacity: 0;
 }
 
-/* Lets the image through, and starts the message in the lower part of the screen */
-body.greeting-gallery-backdrop-shown #chat {
-    background: none;
-    -webkit-backdrop-filter: none;
-    backdrop-filter: none;
+/* Only the image, until the user scrolls. Then the chat has its usual look, with all theme settings. */
+body.greeting-gallery-backdrop-shown.greeting-gallery-chat-hidden #chat,
+body.greeting-gallery-backdrop-shown.greeting-gallery-chat-hidden #chat * {
+    visibility: hidden !important;
 }
 
+body.greeting-gallery-backdrop-shown:not(.greeting-gallery-chat-hidden) #chat {
+    animation: greeting-gallery-reveal 0.3s;
+}
+
+@keyframes greeting-gallery-reveal {
+    from {
+        opacity: 0;
+    }
+}
+
+/* Starts the message in the lower part of the screen */
 body.greeting-gallery-backdrop-shown #chat .mes {
     margin-top: 55vh;
     margin-top: 55dvh;
-    border-radius: 12px;
-    background: linear-gradient(var(--SmartThemeBlurTintColor), var(--SmartThemeBlurTintColor)), rgba(20, 20, 22, 0.75);
 }
 
 /* Sprites would cover the image. They appear with the first message. */
@@ -386,11 +394,19 @@ body.waifuMode.greeting-gallery-backdrop-shown #chat .mes {
     width: 100dvw;
     height: calc(100vh - var(--topBarBlockSize));
     height: calc(100dvh - var(--topBarBlockSize));
-    object-fit: contain;
-    object-position: bottom;
+    /* Fills the screen up to the top bar. What does not fit is cropped at the sides or at the bottom. */
+    object-fit: cover;
+    object-position: top;
     /* Above the background, below the button */
     z-index: 1;
     pointer-events: none;
+}
+
+/* On wide screens, only a part of the face would fit */
+@media (orientation: landscape) {
+    #sprite_view {
+        object-fit: contain;
+    }
 }
 
 /* `visibility` keeps the scroll position of the chat and the place of the button */

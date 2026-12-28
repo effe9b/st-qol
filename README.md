@@ -15,6 +15,7 @@ Remove the separate extensions **Greeting Gallery** and **Sprite Set Gallery** f
 Shows a character's starting messages as full-screen image panels when a new chat opens.
 
 - Tap a panel to select that message. Its image fills the screen below the top bar until the first message is sent. Character sprites appear after that.
+- At first, only the image is shown. Scroll a bit to show the chat, which looks as set in your theme.
 - Each panel uses the first image in its message. To use another one, tap the pencil, then the panel, and paste an image URL.
 - Open the gallery again from the wand menu: **Starting messages**. This works until the first message is sent.
 
@@ -40,7 +41,7 @@ An expression with a single image is shown right away. Images are shown when the
 
 ## Sprite View
 
-The portrait button beside the message input hides the chat and shows the current sprite on the whole screen below the top bar. Select it again to return to the chat. The sprite follows expression changes.
+The portrait button beside the message input hides the chat and shows the current sprite on the whole screen below the top bar. On upright screens, the sprite is enlarged to fill it, and cropped where it does not fit. Select it again to return to the chat. The sprite follows expression changes.
 
 ## Files
 
