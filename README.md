@@ -14,10 +14,11 @@ Remove the separate extensions **Greeting Gallery** and **Sprite Set Gallery** f
 
 ![Landing page with recent chats, all characters, and the chats of one character](previews/landing-page.webp)
 
-On phones, replaces the start page with previews. **Recent** shows characters and groups, the last used ones first. **Characters** shows only characters, by name. The page opens with the last selected one.
+On phones, replaces the start page with previews. **Recent** shows characters and groups, the last used ones first. **Characters** shows only characters, by name, and your folders. The page opens with the last selected one.
 
 - Select one to start a new chat or to open one of its chats. The most recent chat is at the top.
 - A new chat opens the **Greeting Gallery**.
+- Folders are the ones of the character list: tags with **Tags as Folders**. Characters in a closed folder are only shown inside of it. Characters in an open folder are shown outside too. Folders can contain other folders. The search finds characters in all folders.
 - The house button shows the start page of SillyTavern, with recent chats, links and **Temporary Chat**. **Characters** goes back.
 
 ## Greeting Gallery
@@ -77,6 +78,14 @@ Tap the middle of the screen to rotate the sprites. Tap near the left or right e
 Group chats show the avatars of their members above the chat. Tap one to let that member write the next message, with any reply order. Text in the message input stays there and is not sent.
 
 The avatar of the member who is writing lights up. Muted members are faded, but can be tapped as well.
+
+## Edge Space
+
+On phones, the icons in the top bar and beside the message input keep a distance from rounded or curved screen edges. To change it, add this to **User Settings > Custom CSS**, with `0px` for none:
+
+```css
+:root { --qol-edge-space: 20px; }
+```
 
 ## Files
 

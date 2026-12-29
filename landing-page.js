@@ -7,12 +7,15 @@ const VIEW_KEY = 'QoLTweaks_LandingPageView';
 const VIEW = { RECENT: 'recent', CHARACTERS: 'characters' };
 
 /**
- * @typedef {object} Entry A character or a group
+ * @typedef {object} Entry A character, a group or a folder
  * @property {string} key
  * @property {string} name
  * @property {string[]} avatars Avatar files. Groups have one for each member
  * @property {string} [avatar] Avatar file of the character
  * @property {string} [groupId]
+ * @property {string} [folderId] Tag that is used as a folder
+ * @property {number} [count] Number of characters in the folder
+ * @property {boolean} [isFolded] Only shown by a search, because the character is in a closed folder
  * @property {number} date Time of the last chat
  */
 /** @typedef {{ file_name: string, message_count: number, last_mes: string|number, preview_message: string }} ChatFile */
@@ -28,6 +31,10 @@ let maxMessages = WELCOME_MESSAGES;
 /** While a chat opens, the page stays */
 let isOpening = false;
 let loadCount = 0;
+/** @type {{ id: string, scrollTop: number }[]} Open folders, with the scroll position of the list they were opened from */
+let folderPath = [];
+/** @type {(a: object, b: object, counts: Map<string, number>) => number} Order of tags, as set by the user */
+let compareFolders = (a, b) => a.name.localeCompare(b.name);
 /** What the list was made from, to only redraw it after changes */
 let listState = '';
 let activated = false;
@@ -40,14 +47,59 @@ function getView() {
     return getContext().accountStorage.getItem(VIEW_KEY) === VIEW.CHARACTERS ? VIEW.CHARACTERS : VIEW.RECENT;
 }
 
-/** @returns {Entry[]} Only characters by name, or characters and groups with the last used ones first */
+/** @returns {object[]} Tags that the user made folders. The same setting as in the character list applies. */
+function getFolders() {
+    const { tags, powerUserSettings } = getContext();
+    return powerUserSettings.bogus_folders ? tags.filter(x => x.folder_type === 'OPEN' || x.folder_type === 'CLOSED') : [];
+}
+
+/**
+ * Lists the open folder like the character list of the core: characters in a closed folder are only shown inside of it,
+ * and characters in an open folder are shown outside too.
+ * @returns {Entry[]} Folders, then characters by name
+ */
+function getFolderEntries() {
+    const { characters, tagMap } = getContext();
+    const folders = getFolders();
+    const path = folderPath.map(x => x.id);
+    const isIn = (character, id) => Boolean(tagMap[character.avatar]?.includes(id));
+    const inside = characters.filter(x => path.every(id => isIn(x, id))).sort((a, b) => a.name.localeCompare(b.name));
+    const others = folders.filter(x => !path.includes(x.id));
+    const closed = others.filter(x => x.folder_type === 'CLOSED');
+
+    const isClosedAway = character => closed.some(x => isIn(character, x.id));
+    const members = new Map(others.map(x => [
+        x.id,
+        inside.filter(character => isIn(character, x.id) && (x.folder_type === 'CLOSED' || !isClosedAway(character))),
+    ]));
+    const counts = new Map([...members].map(([id, list]) => [id, list.length]));
+    const folderEntries = others
+        // Inside a folder, an open one with the same characters would change nothing
+        .filter(x => counts.get(x.id) && !(path.length && x.folder_type === 'OPEN' && counts.get(x.id) === inside.length))
+        .sort((a, b) => compareFolders(a, b, counts))
+        .map(x => ({
+            key: `folder:${x.id}`,
+            name: x.name,
+            avatars: members.get(x.id).slice(0, 4).map(character => character.avatar),
+            folderId: x.id,
+            count: counts.get(x.id),
+            date: 0,
+        }));
+    const characterEntries = inside.map(x => ({
+        key: x.avatar,
+        name: x.name,
+        avatars: [x.avatar],
+        avatar: x.avatar,
+        isFolded: isClosedAway(x),
+        date: 0,
+    }));
+    return [...folderEntries, ...characterEntries];
+}
+
+/** @returns {Entry[]} The open folder, or characters and groups with the last used ones first */
 function getEntries() {
     const { characters, groups } = getContext();
-    if (getView() === VIEW.CHARACTERS) {
-        return characters
-            .map(x => ({ key: x.avatar, name: x.name, avatars: [x.avatar], avatar: x.avatar, date: 0 }))
-            .sort((a, b) => a.name.localeCompare(b.name));
-    }
+    if (getView() === VIEW.CHARACTERS) return getFolderEntries();
     return [
         ...characters.map(x => ({ key: x.avatar, name: x.name, avatars: [x.avatar], avatar: x.avatar, date: Number(x.date_last_chat) || 0 })),
         ...groups.map(x => ({
@@ -240,9 +292,17 @@ function createPicture({ avatars }) {
 /** @param {Entry} entry */
 function createTile(entry) {
     const caption = createElement('span', 'landing-page-caption');
-    caption.append(createElement('strong', '', entry.name), createElement('small', '', formatDate(entry.date)));
-    const tile = createButton('landing-page-tile', () => select(entry), createPicture(entry), caption);
+    const { t } = getContext();
+    const info = !entry.folderId ? formatDate(entry.date) : entry.count === 1 ? t`1 character` : t`${entry.count} characters`;
+    caption.append(createElement('strong', '', entry.name), createElement('small', '', info));
+    const open = () => entry.folderId ? openFolder(entry.folderId) : select(entry);
+    const tile = createButton('landing-page-tile', open, createPicture(entry), caption);
     if (entry.groupId) tile.append(createElement('i', 'landing-page-badge fa-solid fa-users'));
+    if (entry.folderId) {
+        tile.classList.add('folder');
+        tile.append(createElement('i', 'landing-page-badge fa-solid fa-folder'));
+    }
+    tile.dataset.folded = String(Boolean(entry.isFolded));
     tile.dataset.name = entry.name.toLowerCase();
     return tile;
 }
@@ -268,7 +328,9 @@ function createListView() {
     search.addEventListener('input', () => filterTiles(grid, search.value));
 
     const view = createElement('div', 'landing-page-list');
-    view.append(header, createViewButtons(), search, grid);
+    const folder = createElement('div', 'landing-page-header landing-page-folder');
+    folder.append(createIconButton('fa-arrow-left', t`Back`, closeFolder), createElement('h3', ''));
+    view.append(header, createViewButtons(), folder, search, grid);
     return view;
 }
 
@@ -279,6 +341,8 @@ function createViewButtons() {
         const button = createButton('', () => {
             accountStorage.setItem(VIEW_KEY, view);
             showSelected();
+            // Also the way back from any folder
+            folderPath = [];
             renderTiles();
             page.querySelector('.landing-page-grid').scrollTop = 0;
         }, label);
@@ -290,14 +354,45 @@ function createViewButtons() {
     return container;
 }
 
+/** @param {string} id */
+function openFolder(id) {
+    const grid = page.querySelector('.landing-page-grid');
+    folderPath.push({ id, scrollTop: grid.scrollTop });
+    page.querySelector('input').value = '';
+    renderTiles();
+    grid.scrollTop = 0;
+}
+
+function closeFolder() {
+    const { scrollTop } = folderPath.pop();
+    page.querySelector('input').value = '';
+    renderTiles();
+    page.querySelector('.landing-page-grid').scrollTop = scrollTop;
+}
+
+/** A search also finds the characters in folders. */
 function filterTiles(grid, value) {
     const query = value.trim().toLowerCase();
-    for (const tile of grid.querySelectorAll('.landing-page-tile')) tile.hidden = !tile.dataset.name.includes(query);
+    for (const tile of grid.querySelectorAll('.landing-page-tile')) {
+        tile.hidden = query ? !tile.dataset.name.includes(query) : tile.dataset.folded === 'true';
+    }
+}
+
+/** Shows the name of the open folder and the way back. */
+function renderFolderBar() {
+    const folders = getFolders();
+    // Folders can be removed or renamed in the meantime
+    const end = folderPath.findIndex(x => !folders.some(folder => folder.id === x.id));
+    if (end !== -1) folderPath.length = end;
+    const bar = page.querySelector('.landing-page-folder');
+    bar.hidden = !folderPath.length || getView() !== VIEW.CHARACTERS;
+    bar.querySelector('h3').textContent = folderPath.map(x => folders.find(folder => folder.id === x.id).name).join(' / ');
 }
 
 function renderTiles() {
+    renderFolderBar();
     const entries = getEntries();
-    const state = JSON.stringify(entries);
+    const state = JSON.stringify([folderPath.map(x => x.id), entries]);
     const grid = page.querySelector('.landing-page-grid');
     if (state === listState && grid.childElementCount) return;
     listState = state;
@@ -409,6 +504,7 @@ export function initLandingPage() {
     // On computers, the start page of SillyTavern stays
     if (activated || !isMobile()) return;
     activated = true;
+    import('/scripts/tags.js').then(x => compareFolders = x.compareTagsForSort ?? compareFolders);
 
     eventSource.on(eventTypes.APP_READY, () => {
         new MutationObserver(update).observe(document.getElementById('chat'), { childList: true });
@@ -425,9 +521,11 @@ export function initLandingPage() {
     // After characters or groups were added, changed or removed
     eventSource.on(eventTypes.CHARACTER_PAGE_LOADED, () => page && !selected && update());
     document.addEventListener('keydown', event => {
-        if (event.key !== 'Escape' || !page || !selected || isOpening || document.querySelector('dialog[open]')) return;
+        const isInFolder = folderPath.length && getView() === VIEW.CHARACTERS;
+        if (event.key !== 'Escape' || !page || !(selected || isInFolder) || isOpening || document.querySelector('dialog[open]')) return;
         event.preventDefault();
         event.stopPropagation();
-        goBack();
+        if (selected) goBack();
+        else closeFolder();
     }, true);
 }

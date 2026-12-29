@@ -16,15 +16,29 @@
     flex-direction: column;
     padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
     color: var(--SmartThemeBodyColor);
-    background: linear-gradient(var(--SmartThemeBlurTintColor), var(--SmartThemeBlurTintColor)), rgb(20, 20, 22);
     outline: none;
+}
+
+/* The gallery has no background of its own, to show the one of SillyTavern. Everything between them is hidden. */
+body:has(> #greeting_gallery) :is(#top-bar, #top-settings-holder, #sheld, #movingDivs, #landing_page, #expression-wrapper, #visual-novel-wrapper, #group_sprites, .greeting-gallery-backdrop),
+body:has(> #greeting_gallery) :is(#top-bar, #top-settings-holder, #sheld, #movingDivs, #landing_page, #expression-wrapper, #visual-novel-wrapper, #group_sprites) * {
+    visibility: hidden !important;
+}
+
+/* Keeps text readable on any background */
+.greeting-gallery-header,
+.greeting-gallery-notice,
+.greeting-gallery-tile {
+    background: linear-gradient(var(--SmartThemeBlurTintColor), var(--SmartThemeBlurTintColor)), rgba(20, 20, 22, 0.6);
 }
 
 .greeting-gallery-header {
     display: flex;
     align-items: center;
     gap: 4px;
-    padding: 6px 8px 6px 14px;
+    margin: 8px 12px;
+    padding: 1px 4px 1px 14px;
+    border-radius: 12px;
 }
 
 .greeting-gallery-header h3 {
@@ -57,7 +71,9 @@
     align-items: center;
     justify-content: space-between;
     gap: 10px;
+    margin: 0 12px 8px;
     padding: 8px 14px;
+    border-radius: 12px;
 }
 
 .greeting-gallery-notice .menu_button {
@@ -127,7 +143,6 @@
     border: 1px solid var(--SmartThemeBorderColor);
     border-radius: 12px;
     color: inherit;
-    background: var(--black30a);
     font: inherit;
     text-align: left;
     cursor: pointer;
@@ -746,6 +761,15 @@ body:has(> #landing_page) #chat * {
     cursor: pointer;
 }
 
+.landing-page-folder {
+    margin-top: 0;
+    padding-left: 0;
+}
+
+.landing-page-folder[hidden] {
+    display: none;
+}
+
 .landing-page-views {
     flex: none;
     display: flex;
@@ -868,6 +892,10 @@ body:has(> #landing_page) #chat * {
     -webkit-box-orient: vertical;
     -webkit-line-clamp: 2;
     line-clamp: 2;
+}
+
+.landing-page-tile.folder {
+    border: 2px solid var(--SmartThemeQuoteColor);
 }
 
 .landing-page-badge {
@@ -1084,5 +1112,26 @@ body.greeting-gallery-backdrop-shown.greeting-gallery-chat-hidden #form_sheld {
         height: calc(40dvh + 54px);
         top: calc(60vh - 54px);
         top: calc(60dvh - 54px);
+    }
+}
+
+/* Edge Space */
+
+/* Moves the icons in the corners away from rounded or curved screen edges. The bars keep their full width. */
+@media screen and (max-width: 1000px) and (pointer: coarse) {
+    #top-settings-holder {
+        box-sizing: border-box;
+        padding-left: max(var(--qol-edge-space, 14px), env(safe-area-inset-left));
+        padding-right: max(var(--qol-edge-space, 14px), env(safe-area-inset-right));
+    }
+
+    /* Nine icons of 1.25em each: smaller on narrow screens, to fit in the remaining space */
+    #top-settings-holder .drawer-icon {
+        font-size: min(var(--topBarIconSize), (100vw - 2 * var(--qol-edge-space, 14px)) / 11.5);
+    }
+
+    #send_form {
+        box-sizing: border-box;
+        padding: 0 var(--qol-edge-space, 14px) calc(var(--qol-edge-space, 14px) / 2);
     }
 }
