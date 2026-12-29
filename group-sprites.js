@@ -15,7 +15,7 @@ const SIDE_ZONE = 0.25;
 /** The sprite change of Character Expressions takes less than this, in milliseconds */
 const MAX_FADE_TIME = 1000;
 /** Taps on these are not for the sprites */
-const TAP_IGNORED = '#top-bar, #top-settings-holder, .drawer-content, #sheld, #sprite_set_panel, #greeting_gallery, #toast-container, .zoomed_avatar, dialog, .popup, button, a, input, textarea, select';
+const TAP_IGNORED = '#top-bar, #top-settings-holder, .drawer-content, #sheldheader, #chat, #form_sheld, #sprite_set_panel, #greeting_gallery, #toast-container, .zoomed_avatar, dialog, .popup, button, a, input, textarea, select';
 /** A tap beside an open menu closes it */
 const MENUS = '.drawer-content.openDrawer, #options, #extensionsMenu, dialog[open]';
 

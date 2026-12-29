@@ -5,7 +5,7 @@ const CHAT_HIDDEN_CLASS = 'greeting-gallery-chat-hidden';
 /** How far to scroll over the image until the chat appears, in pixels */
 const REVEAL_DISTANCE = 40;
 /** Scrolling in these does not count */
-const SCROLL_IGNORED = '#top-bar, #top-settings-holder, .drawer-content, #form_sheld, #options, .options-content, dialog, .popup, #greeting_gallery';
+const SCROLL_IGNORED = '#top-bar, #top-settings-holder, .drawer-content, #form_sheld, #group_speakers, #options, .options-content, dialog, .popup, #greeting_gallery';
 const IMAGE_PATTERNS = [
     /<img\b[^>]*?\bsrc\s*=\s*["']([^"']+)["']/i,
     /!\[[^\]]*\]\(\s*<?([^\s)>]+)/,
@@ -48,6 +48,12 @@ function getCharacter() {
 function isUnstartedChat() {
     const { chat } = getContext();
     return Boolean(getCharacter()) && chat.length === 1 && !chat[0].is_user && !chat[0].is_system;
+}
+
+/** @returns {boolean} Whether the open chat is a group chat from a greeting, without other messages */
+function isUnstartedGroupChat() {
+    const { chat, chatMetadata, groupId } = getContext();
+    return Boolean(groupId && chatMetadata[MODULE_NAME]) && chat.length === 1 && !chat[0].is_user;
 }
 
 function isUsableUrl(url) {
@@ -147,14 +153,14 @@ function hideBackdrop() {
 
 /** @returns {string} Image of the selected greeting while the chat is unstarted, or empty */
 function getBackdropUrl() {
-    const { chat, chatMetadata, groupId } = getContext();
+    const { chat, chatMetadata } = getContext();
     if (isUnstartedChat()) {
         const { url } = getGreetings()[chat[0].swipe_id ?? 0] ?? {};
         return url && isAllowed(url) ? url : '';
     }
-    // A group chat created from a greeting. The media setting of the character applies.
+    // The media setting of the character applies
     const { url, avatar } = chatMetadata[MODULE_NAME] ?? {};
-    return groupId && chat.length === 1 && url && isUsableUrl(url) && isAllowed(url, avatar) ? url : '';
+    return isUnstartedGroupChat() && url && isUsableUrl(url) && isAllowed(url, avatar) ? url : '';
 }
 
 /** Shows the image of the selected greeting while the chat is unstarted, and removes it otherwise. */
@@ -394,7 +400,7 @@ async function editGreeting(greeting) {
 function createRequiredCards(cards) {
     const { t } = getContext();
     const list = createElement('span', 'greeting-gallery-required');
-    list.append(createElement('small', '', t`Required cards`));
+    list.append(createElement('small', '', t`Group chat with`));
     for (const card of cards) {
         const character = findCharacter(card);
         const chip = createElement('span', 'greeting-gallery-chip');
@@ -407,11 +413,11 @@ function createRequiredCards(cards) {
 }
 
 /**
- * Creates a group with this character and the required cards, and opens it with the greeting as the first message.
+ * Opens a new group chat of this character and the required cards, with the greeting as the first message.
  * @param {Greeting} greeting
  */
-async function createGroupChat(greeting) {
-    const { Popup, t, groups, getCharacters, getRequestHeaders, getThumbnailUrl, humanizedDateTime, substituteParams } = getContext();
+async function openGroupChat(greeting) {
+    const { Popup, t, getThumbnailUrl, humanizedDateTime, substituteParams } = getContext();
     const owner = getCharacter();
     const missing = greeting.cards.filter(x => !findCharacter(x));
     const members = [...new Set([owner, ...greeting.cards.map(findCharacter).filter(Boolean)])];
@@ -422,20 +428,10 @@ async function createGroupChat(greeting) {
     if (missing.length) {
         const names = document.createElement('span');
         names.textContent = missing.map(x => x.name).join(', ');
-        if (!await Popup.show.confirm(t`Create the group chat without the missing cards?`, names.innerHTML)) return;
+        if (!await Popup.show.confirm(t`Open the group chat without the missing cards?`, names.innerHTML)) return;
     }
 
-    const baseName = t`Group: ${members.map(x => x.name).join(', ')}`;
-    let name = baseName;
-    for (let i = 2; groups.some(x => x.name === name); i++) name = `${baseName} (${i})`;
     const chatId = humanizedDateTime();
-    const post = async (url, body) => {
-        const response = await fetch(url, { method: 'POST', headers: getRequestHeaders(), body: JSON.stringify(body) });
-        if (!response.ok) throw new Error(`${url}: ${response.status}`);
-        return response.json();
-    };
-
-    // The same steps as "Convert to group chat". The chat is saved first, so that no group without its greeting remains after an error.
     const metadata = { [MODULE_NAME]: { url: greeting.url, avatar: owner.avatar } };
     const message = {
         name: owner.name,
@@ -448,8 +444,49 @@ async function createGroupChat(greeting) {
         extra: { gen_id: Date.now() },
     };
     const header = { chat_metadata: metadata, user_name: 'unused', character_name: 'unused' };
+    // The chat is saved first, so that no group without its greeting remains after an error
     await post('/api/chats/group/save', { id: chatId, chat: [header, message] });
-    const group = await post('/api/groups/create', {
+
+    const avatars = members.map(x => x.avatar);
+    const groupId = await addChatToGroup(avatars, chatId) ?? await createGroup(members, chatId);
+    await openGroup(groupId);
+}
+
+async function post(url, body) {
+    const response = await fetch(url, { method: 'POST', headers: getContext().getRequestHeaders(), body: JSON.stringify(body) });
+    if (!response.ok) throw new Error(`${url}: ${response.status}`);
+    return response;
+}
+
+/**
+ * Adds the chat to the group that has exactly these members, to keep its settings such as the reply order.
+ * @param {string[]} avatars
+ * @param {string} chatId
+ * @returns {Promise<string|null>} ID of the group, or null if there is none
+ */
+async function addChatToGroup(avatars, chatId) {
+    const [group] = getContext().groups
+        .filter(x => x.members.length === avatars.length && avatars.every(avatar => x.members.includes(avatar)))
+        .sort((a, b) => (Number(b.date_last_chat) || 0) - (Number(a.date_last_chat) || 0));
+    if (!group) return null;
+    await post('/api/groups/edit', { ...group, chats: [...group.chats, chatId], chat_id: chatId });
+    group.chats.push(chatId);
+    group.chat_id = chatId;
+    return group.id;
+}
+
+/**
+ * The same steps as "Convert to group chat".
+ * @param {{ avatar: string, name: string }[]} members
+ * @param {string} chatId
+ * @returns {Promise<string>} ID of the group
+ */
+async function createGroup(members, chatId) {
+    const { t, groups, getCharacters } = getContext();
+    const baseName = t`Group: ${members.map(x => x.name).join(', ')}`;
+    let name = baseName;
+    for (let i = 2; groups.some(x => x.name === name); i++) name = `${baseName} (${i})`;
+    const response = await post('/api/groups/create', {
         name,
         members: members.map(x => x.avatar),
         // Shows the avatars of the members
@@ -457,25 +494,37 @@ async function createGroupChat(greeting) {
         chat_id: chatId,
         chats: [chatId],
     });
+    const { id } = await response.json();
     await getCharacters();
+    return id;
+}
 
-    closeGallery();
+/** @param {string} id */
+async function openGroup(id) {
+    const script = await import('/script.js');
     const { openGroupById } = await import('/scripts/group-chats.js');
-    const { setActiveGroup } = await import('/script.js');
-    if (await openGroupById(group.id)) setActiveGroup(group.id);
+    // The core does not open groups while a chat is being saved
+    for (let i = 0; script.isChatSaving && i < 100; i++) await new Promise(resolve => setTimeout(resolve, 100));
+    closeGallery();
+    await openGroupById(id);
+    if (getContext().groupId !== id) throw new Error(`Group ${id} did not open`);
+    script.setActiveGroup(id);
+    getContext().saveSettingsDebounced();
 }
 
 /** @param {Greeting} greeting */
 async function onGroupClick(greeting) {
     if (isCreatingGroup) return;
     isCreatingGroup = true;
+    gallery?.classList.add('opening');
     try {
-        await createGroupChat(greeting);
+        await openGroupChat(greeting);
     } catch (error) {
         console.error('[Greeting Gallery]', error);
-        toastr.error(getContext().t`Could not create the group chat.`);
+        toastr.error(getContext().t`Could not open the group chat.`);
     } finally {
         isCreatingGroup = false;
+        gallery?.classList.remove('opening');
     }
 }
 
@@ -485,11 +534,11 @@ function createPanel(greeting) {
     const panel = createElement('div', 'greeting-gallery-panel');
     panel.append(createTile(greeting));
     if (greeting.cards.length && !editing) {
-        const button = createElement('button', 'greeting-gallery-group');
+        const button = createElement('button', 'greeting-gallery-solo');
         button.type = 'button';
-        button.title = t`Create a group chat with the required cards`;
-        button.append(createElement('i', 'fa-solid fa-users'), createElement('span', '', t`Group chat`));
-        button.addEventListener('click', () => onGroupClick(greeting));
+        button.title = t`Open a chat without the required cards`;
+        button.append(createElement('i', 'fa-solid fa-user'), createElement('span', '', t`Solo`));
+        button.addEventListener('click', () => pickGreeting(greeting));
         panel.append(button);
     }
     return panel;
@@ -527,7 +576,11 @@ function createTile(greeting) {
         tile.title = t`Edit`;
         tile.append(createElement('span', 'greeting-gallery-badge fa-solid fa-pencil'));
     }
-    tile.addEventListener('click', () => editing ? editGreeting(greeting) : pickGreeting(greeting));
+    tile.addEventListener('click', () => {
+        if (editing) editGreeting(greeting);
+        else if (greeting.cards.length) onGroupClick(greeting);
+        else pickGreeting(greeting);
+    });
     return tile;
 }
 
@@ -599,6 +652,11 @@ function openFromMenu() {
     else toastr.info(t`Start a new chat to select a starting message.`);
 }
 
+/** Opens the gallery if the open chat is new and there is something to select. */
+export function showGreetings() {
+    if (!gallery && isUnstartedChat() && getGreetings().length > 1) openGallery();
+}
+
 function onChatChanged() {
     closeGallery();
     hideChat();
@@ -621,6 +679,8 @@ export function initGreetingGallery() {
     for (const name of ['MESSAGE_SENT', 'MESSAGE_RECEIVED', 'MESSAGE_SWIPED', 'CHARACTER_MESSAGE_RENDERED']) {
         eventSource.on(eventTypes[name], onChatProgress);
     }
+    // Shows a streamed reply from its first word
+    eventSource.on(eventTypes.STREAM_TOKEN_RECEIVED, () => document.body.classList.contains(BACKDROP_CLASS) && onChatProgress());
     document.addEventListener('keydown', onKeyDown, true);
     document.addEventListener('touchstart', onTouchStart, { capture: true, passive: true });
     document.addEventListener('touchmove', onTouchMove, { capture: true, passive: true });

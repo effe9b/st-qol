@@ -10,6 +10,14 @@ Without a repository: put this folder into `data/<user>/extensions/` and reload 
 
 Remove the separate extensions **Greeting Gallery** and **Sprite Set Gallery** first. Their saved images and folders are used by this one.
 
+## Landing Page
+
+On phones, replaces the start page with previews of all characters and groups, the last used ones first.
+
+- Select one to start a new chat or to open one of its chats. The most recent chat is at the top.
+- A new chat opens the **Greeting Gallery**.
+- The clock button shows the start page of SillyTavern, with recent chats, links and **Temporary Chat**. **Characters** goes back.
+
 ## Greeting Gallery
 
 Shows a character's starting messages as full-screen image panels when a new chat opens.
@@ -18,7 +26,8 @@ Shows a character's starting messages as full-screen image panels when a new cha
 - At first, only the image is shown. Scroll a bit to show the chat, which looks as set in your theme.
 - Each panel uses the first image in its message. To use another one, tap the pencil, then the panel, and paste an image URL.
 - In the same place, select the character cards that a message requires. They are shown on its panel. Cards that are not in your library are marked in red.
-- **Group chat** on such a panel creates a group with the character and the required cards. The message is the first one of the chat.
+- A panel with required cards opens a group chat of the character and these cards, with the message as the first one. A group with exactly these members is used again, with a new chat. Otherwise, a new group is created. **Solo** opens the message without the other cards.
+- To let a character write the first message, tap their avatar (see **Group Speakers**).
 - Open the gallery again from the wand menu: **Starting messages**. This works until the first message is sent.
 
 SillyTavern blocks external images by default. Allow them for a character with **Ext. Media**.
@@ -53,6 +62,12 @@ On phones in Visual Novel mode, group chats also show the sprites of two other m
 
 Tap the middle of the screen to rotate the sprites. Tap near the left or right edge to bring that sprite to the front. The active one takes its place. The next message shows its speaker again.
 
+## Group Speakers
+
+Group chats show the avatars of their members above the chat. Tap one to let that member write the next message, with any reply order. Text in the message input stays there and is not sent.
+
+The avatar of the member who is writing lights up. Muted members are faded, but can be tapped as well.
+
 ## Files
 
-`index.js` starts the tweaks. Each tweak has its own file: `greeting-gallery.js`, `sprite-set-gallery.js`, `group-sprites.js` and `sprite-view.js`.
+`index.js` starts the tweaks. Each tweak has its own file: `greeting-gallery.js`, `sprite-set-gallery.js`, `group-sprites.js`, `sprite-view.js`, `landing-page.js` and `group-speakers.js`.

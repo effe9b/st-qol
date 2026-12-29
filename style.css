@@ -86,7 +86,7 @@
     position: relative;
 }
 
-.greeting-gallery-group {
+.greeting-gallery-solo {
     position: absolute;
     top: 0;
     right: 0;
@@ -101,7 +101,7 @@
     cursor: pointer;
 }
 
-.greeting-gallery-group::before {
+.greeting-gallery-solo::before {
     content: '';
     position: absolute;
     inset: 8px;
@@ -109,12 +109,12 @@
     background: rgba(0, 0, 0, 0.7);
 }
 
-.greeting-gallery-group > * {
+.greeting-gallery-solo > * {
     position: relative;
     margin-left: 10px;
 }
 
-.greeting-gallery-group > span {
+.greeting-gallery-solo > span {
     margin: 0 12px 0 6px;
 }
 
@@ -141,7 +141,7 @@
 }
 
 .greeting-gallery-tile:focus-visible,
-.greeting-gallery-group:focus-visible,
+.greeting-gallery-solo:focus-visible,
 .greeting-gallery-icon:focus-visible {
     outline: 2px solid var(--SmartThemeQuoteColor);
 }
@@ -383,6 +383,11 @@ body.waifuMode.greeting-gallery-backdrop-shown #chat .mes {
     margin-top: 0;
 }
 
+#greeting_gallery.opening {
+    opacity: 0.6;
+    pointer-events: none;
+}
+
 /* Sprite Set Gallery */
 
 /* The built-in list and its file hints. The list button in the gallery brings them back. */
@@ -613,6 +618,7 @@ body.sprite-view-active #form_sheld *,
 body.sprite-view-active #expression-wrapper,
 body.sprite-view-active #visual-novel-wrapper,
 body.sprite-view-active #group_sprites,
+body.sprite-view-active #group_speakers,
 body.sprite-view-active .greeting-gallery-backdrop {
     visibility: hidden !important;
 }
@@ -639,4 +645,391 @@ body.sprite-view-active #form_sheld [data-action-id="qol-tweaks:sprite-view"] {
 
 #group_sprites img.placed {
     opacity: 1;
+}
+
+/* Landing Page */
+
+#landing_page {
+    position: fixed;
+    box-sizing: border-box;
+    color: var(--SmartThemeBodyColor);
+    background: linear-gradient(var(--SmartThemeBlurTintColor), var(--SmartThemeBlurTintColor)), rgb(20, 20, 22);
+    /* Above the chat, below menus and the top bar */
+    z-index: 34;
+}
+
+#landing_page.opening {
+    opacity: 0.6;
+    pointer-events: none;
+}
+
+.landing-page-list,
+.landing-page-details {
+    display: flex;
+    flex-direction: column;
+    box-sizing: border-box;
+    height: 100%;
+    padding: 0 12px;
+}
+
+#landing_page.has-details .landing-page-list {
+    /* Keeps the scroll position */
+    visibility: hidden;
+}
+
+.landing-page-details {
+    position: absolute;
+    inset: 0;
+}
+
+.landing-page-header {
+    flex: none;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    min-height: 56px;
+}
+
+.landing-page-header > img {
+    width: 34px;
+    height: 34px;
+}
+
+.landing-page-version,
+.landing-page-header > h3 {
+    flex: 1;
+    min-width: 0;
+    margin: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.landing-page-version {
+    font-weight: 600;
+    overflow-wrap: anywhere;
+}
+
+.landing-page-header > h3 {
+    white-space: nowrap;
+}
+
+.landing-page-icon {
+    flex: none;
+    width: 48px;
+    height: 48px;
+    border: 0;
+    border-radius: 10px;
+    color: inherit;
+    background: none;
+    font-size: 20px;
+    cursor: pointer;
+}
+
+.landing-page-list > .text_pole {
+    flex: none;
+    min-height: 42px;
+    margin: 0 0 10px;
+}
+
+.landing-page-grid {
+    flex: 1;
+    min-height: 0;
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    grid-auto-rows: max-content;
+    align-content: start;
+    gap: 10px;
+    padding-bottom: 16px;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+}
+
+.landing-page-tile {
+    position: relative;
+    display: block;
+    padding: 0;
+    overflow: hidden;
+    border: 1px solid var(--SmartThemeBorderColor);
+    border-radius: 12px;
+    color: white;
+    background: var(--black30a);
+    font: inherit;
+    text-align: left;
+    cursor: pointer;
+    /* Many characters: only what is on the screen is drawn */
+    content-visibility: auto;
+    contain-intrinsic-size: auto 280px;
+}
+
+.landing-page-tile[hidden] {
+    display: none;
+}
+
+/* 2:3 panels */
+.landing-page-tile::before {
+    content: '';
+    display: block;
+    padding-top: 150%;
+}
+
+.landing-page-tile .landing-page-picture {
+    position: absolute;
+    inset: 0;
+}
+
+/* One image, or up to four of a group */
+.landing-page-picture {
+    display: grid;
+    grid-template: minmax(0, 1fr) / minmax(0, 1fr);
+    overflow: hidden;
+}
+
+.landing-page-picture:is([data-count='2'], [data-count='3'], [data-count='4']) {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.landing-page-picture:is([data-count='3'], [data-count='4']) {
+    grid-template-rows: repeat(2, minmax(0, 1fr));
+}
+
+.landing-page-picture[data-count='3'] img:first-child {
+    grid-row: span 2;
+}
+
+.landing-page-picture img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+}
+
+.landing-page-picture i {
+    place-self: center;
+    font-size: 28px;
+}
+
+.landing-page-caption {
+    position: absolute;
+    inset: auto 0 0;
+    display: flex;
+    flex-direction: column;
+    padding: 40px 10px 10px;
+    background: linear-gradient(transparent, rgba(0, 0, 0, 0.7) 40px, rgba(0, 0, 0, 0.85));
+}
+
+.landing-page-caption strong {
+    display: -webkit-box;
+    overflow: hidden;
+    font-size: max(17px, calc(var(--mainFontSize) * 1.1));
+    line-height: 1.3;
+    overflow-wrap: break-word;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    line-clamp: 2;
+}
+
+.landing-page-badge {
+    position: absolute;
+    top: 8px;
+    right: 8px;
+    width: 30px;
+    border-radius: 15px;
+    background: rgba(0, 0, 0, 0.7);
+    font-size: 14px;
+    line-height: 30px;
+    text-align: center;
+}
+
+.landing-page-intro {
+    flex: none;
+    display: flex;
+    align-items: center;
+    gap: 14px;
+}
+
+.landing-page-intro .landing-page-picture {
+    flex: none;
+    width: 100px;
+    height: 150px;
+    border-radius: 12px;
+}
+
+.landing-page-new {
+    flex: 1;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 10px;
+    min-height: 64px;
+    border: 1px solid var(--SmartThemeQuoteColor);
+    border-radius: 12px;
+    color: inherit;
+    background: var(--white20a);
+    font: inherit;
+    font-size: max(17px, calc(var(--mainFontSize) * 1.1));
+    cursor: pointer;
+}
+
+.landing-page-details > h4 {
+    flex: none;
+    margin: 16px 0 8px;
+}
+
+.landing-page-chats {
+    flex: 1;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    padding-bottom: 16px;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+}
+
+.landing-page-chats > .fa-spinner {
+    margin: 20px auto;
+    font-size: 24px;
+}
+
+.landing-page-chat {
+    flex: none;
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    padding: 10px 12px;
+    border: 1px solid var(--SmartThemeBorderColor);
+    border-radius: 12px;
+    color: inherit;
+    background: var(--black30a);
+    font: inherit;
+    text-align: left;
+    cursor: pointer;
+}
+
+.landing-page-chat-info {
+    display: flex;
+    justify-content: space-between;
+    gap: 10px;
+    font-weight: 600;
+}
+
+.landing-page-chat-info i {
+    margin-right: 6px;
+    font-size: 0.8em;
+}
+
+.landing-page-chat-text {
+    display: -webkit-box;
+    overflow: hidden;
+    overflow-wrap: anywhere;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    line-clamp: 2;
+}
+
+.landing-page-chat > small {
+    overflow: hidden;
+    opacity: 0.7;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.landing-page-tile:focus-visible,
+.landing-page-icon:focus-visible,
+.landing-page-new:focus-visible,
+.landing-page-chat:focus-visible {
+    outline: 2px solid var(--SmartThemeQuoteColor);
+    outline-offset: -2px;
+}
+
+/* Group Speakers */
+
+#group_speakers {
+    flex: none;
+    display: flex;
+    gap: 10px;
+    box-sizing: border-box;
+    height: 60px;
+    /* Room for the light around the avatar */
+    padding: 6px 10px;
+    overflow-x: auto;
+    overscroll-behavior: contain;
+    scrollbar-width: none;
+}
+
+#group_speakers button {
+    flex: none;
+    width: 48px;
+    height: 48px;
+    padding: 0;
+    border: 2px solid var(--SmartThemeBorderColor);
+    border-radius: 50%;
+    background: rgb(20, 20, 22);
+    cursor: pointer;
+    transition: opacity 0.2s;
+}
+
+/* Centered, and still possible to scroll to both ends */
+#group_speakers button:first-child {
+    margin-left: auto;
+}
+
+#group_speakers button:last-child {
+    margin-right: auto;
+}
+
+#group_speakers img {
+    display: block;
+    width: 100%;
+    height: 100%;
+    border-radius: 50%;
+    object-fit: cover;
+}
+
+#group_speakers .muted img {
+    opacity: 0.4;
+}
+
+#group_speakers.busy button:not(.writing) {
+    opacity: 0.5;
+}
+
+#group_speakers .writing {
+    border-color: var(--SmartThemeQuoteColor);
+    box-shadow: 0 0 6px 2px var(--SmartThemeQuoteColor);
+    animation: group-speakers-writing 1s ease-in-out infinite alternate;
+}
+
+#group_speakers button:focus-visible {
+    outline: 2px solid var(--SmartThemeQuoteColor);
+}
+
+@keyframes group-speakers-writing {
+    to {
+        box-shadow: 0 0 3px 1px var(--SmartThemeQuoteColor);
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    #group_speakers .writing {
+        animation: none;
+    }
+}
+
+/* While only the image of a greeting is shown, the avatars are above the message input */
+body.greeting-gallery-backdrop-shown.greeting-gallery-chat-hidden #group_speakers {
+    order: 1;
+}
+
+body.greeting-gallery-backdrop-shown.greeting-gallery-chat-hidden #form_sheld {
+    order: 2;
+}
+
+/* In Visual Novel mode on phones, the chat keeps its size and the avatars are over the sprites */
+@media screen and (max-width: 1000px) {
+    body.waifuMode #sheld:has(> #group_speakers) {
+        height: calc(40vh + 60px);
+        height: calc(40dvh + 60px);
+        top: calc(60vh - 60px);
+        top: calc(60dvh - 60px);
+    }
 }
