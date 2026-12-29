@@ -17,11 +17,13 @@ Shows a character's starting messages as full-screen image panels when a new cha
 - Tap a panel to select that message. Its image fills the screen below the top bar until the first message is sent. Character sprites appear after that.
 - At first, only the image is shown. Scroll a bit to show the chat, which looks as set in your theme.
 - Each panel uses the first image in its message. To use another one, tap the pencil, then the panel, and paste an image URL.
+- In the same place, select the character cards that a message requires. They are shown on its panel. Cards that are not in your library are marked in red.
+- **Group chat** on such a panel creates a group with the character and the required cards. The message is the first one of the chat.
 - Open the gallery again from the wand menu: **Starting messages**. This works until the first message is sent.
 
 SillyTavern blocks external images by default. Allow them for a character with **Ext. Media**.
 
-Image URLs are saved in the character card (`data.extensions.greeting_gallery`) and are included when the card is exported.
+Image URLs and the names of required cards are saved in the character card (`data.extensions.greeting_gallery`) and are included when the card is exported.
 
 ## Sprite Set Gallery
 
@@ -49,7 +51,7 @@ The portrait button beside the message input hides the chat and shows the curren
 
 On phones in Visual Novel mode, group chats also show the sprites of two other members behind the active one, each in one half of the screen. They are as large as the active sprite, and cropped to their half. In larger groups, these are the members who spoke last. Members who did not speak yet fill the free places.
 
-Tap a sprite in the background to bring it to the front. The active one takes its place. The next message shows its speaker again.
+Tap the middle of the screen to rotate the sprites. Tap near the left or right edge to bring that sprite to the front. The active one takes its place. The next message shows its speaker again.
 
 ## Files
 

@@ -10,10 +10,16 @@ const MIN_ACTIVE_HEIGHT = 150;
 /** A finger that moves further is not a tap, in pixels */
 const TAP_DISTANCE = 12;
 const MIN_ALPHA = 25;
+/** Part of the screen width on each side that selects the sprite of that side. The middle rotates all of them. */
+const SIDE_ZONE = 0.25;
+/** The sprite change of Character Expressions takes less than this, in milliseconds */
+const MAX_FADE_TIME = 1000;
+/** Taps on these are not for the sprites */
+const TAP_IGNORED = '#top-bar, #top-settings-holder, .drawer-content, #sheld, #sprite_set_panel, #greeting_gallery, #toast-container, .zoomed_avatar, dialog, .popup, button, a, input, textarea, select';
+/** A tap beside an open menu closes it */
+const MENUS = '.drawer-content.openDrawer, #options, #extensionsMenu, dialog[open]';
 
 /** @typedef {{ avatar: string, folder: string, src: string }} Placed `folder` is the sprite folder, `src` the image */
-
-/** @typedef {{ part: DOMRect, alpha: Uint8ClampedArray }} Shape `part` is the visible part of an image, from 0 to 1, `alpha` its transparency */
 
 /** @type {(Placed|null)[]} Who is on each side. Members keep their side as long as they are shown. */
 let placed = SIDES.map(() => null);
@@ -25,8 +31,10 @@ let activated = false;
 let kept = [];
 /** @type {{ x: number, y: number }|null} */
 let tapStart = null;
-/** @type {Map<string, Shape>} */
-const shapes = new Map();
+/** Taps are handled one after another, because a new sprite is ignored while the last one fades in */
+let tapQueue = Promise.resolve();
+/** @type {Map<string, DOMRect>} Visible part of each image, from 0 to 1 */
+const visibleParts = new Map();
 
 const getContext = () => SillyTavern.getContext();
 
@@ -157,7 +165,7 @@ function getActiveBox() {
  */
 function placeImage(image) {
     if (!image.naturalWidth) return;
-    const { part } = getShape(image);
+    const part = getVisiblePart(image);
     const box = getActiveBox();
     const screenWidth = document.documentElement.clientWidth;
     const half = screenWidth / 2;
@@ -180,95 +188,86 @@ function placeImage(image) {
 /**
  * Finds the part of an image that is not transparent, because sprites often have empty space around them.
  * @param {HTMLImageElement} image Loaded image
- * @returns {Shape}
+ * @returns {DOMRect} From 0 to 1
  */
-function getShape(image) {
+function getVisiblePart(image) {
     const src = image.getAttribute('src');
-    if (!shapes.has(src)) shapes.set(src, readShape(image));
-    return shapes.get(src);
+    if (!visibleParts.has(src)) visibleParts.set(src, findVisiblePart(image));
+    return visibleParts.get(src);
 }
 
-/** @returns {Shape} */
-function readShape(image) {
+function findVisiblePart(image) {
     const canvas = document.createElement('canvas');
     canvas.width = SAMPLE_SIZE;
     canvas.height = SAMPLE_SIZE;
     const context = canvas.getContext('2d', { willReadFrequently: true });
     context.drawImage(image, 0, 0, SAMPLE_SIZE, SAMPLE_SIZE);
-    const alpha = context.getImageData(0, 0, SAMPLE_SIZE, SAMPLE_SIZE).data.filter((_, index) => index % 4 === 3);
+    const { data } = context.getImageData(0, 0, SAMPLE_SIZE, SAMPLE_SIZE);
     let [left, top, right, bottom] = [SAMPLE_SIZE, SAMPLE_SIZE, 0, 0];
     for (let y = 0; y < SAMPLE_SIZE; y++) {
         for (let x = 0; x < SAMPLE_SIZE; x++) {
-            if (alpha[y * SAMPLE_SIZE + x] < MIN_ALPHA) continue;
+            if (data[(y * SAMPLE_SIZE + x) * 4 + 3] < MIN_ALPHA) continue;
             left = Math.min(left, x);
             top = Math.min(top, y);
             right = Math.max(right, x + 1);
             bottom = Math.max(bottom, y + 1);
         }
     }
-    const part = right > left
-        ? new DOMRect(left / SAMPLE_SIZE, top / SAMPLE_SIZE, (right - left) / SAMPLE_SIZE, (bottom - top) / SAMPLE_SIZE)
-        : new DOMRect(0, 0, 1, 1);
-    return { part, alpha };
+    if (right <= left) return new DOMRect(0, 0, 1, 1);
+    return new DOMRect(left / SAMPLE_SIZE, top / SAMPLE_SIZE, (right - left) / SAMPLE_SIZE, (bottom - top) / SAMPLE_SIZE);
 }
 
 /* Tapping */
 
-/**
- * @param {HTMLImageElement} image
- * @param {number} x Position on the screen
- * @param {number} y
- * @returns {boolean} Whether the image is visible there, and not transparent
- */
-function isImageAt(image, x, y) {
-    if (!image?.naturalWidth || !image.getAttribute('src')) return false;
-    const box = image.getBoundingClientRect();
-    if (x < box.left || x >= box.right || y < box.top || y >= box.bottom) return false;
-    const scales = [box.width / image.naturalWidth, box.height / image.naturalHeight];
-    const scale = getComputedStyle(image).objectFit === 'cover' ? Math.max(...scales) : Math.min(...scales);
-    const column = Math.floor(((x - box.left - box.width / 2) / (image.naturalWidth * scale) + 0.5) * SAMPLE_SIZE);
-    const row = Math.floor(((y - box.top - box.height / 2) / (image.naturalHeight * scale) + 0.5) * SAMPLE_SIZE);
-    if (Math.min(column, row) < 0 || Math.max(column, row) >= SAMPLE_SIZE) return false;
-    return getShape(image).alpha[row * SAMPLE_SIZE + column] >= MIN_ALPHA;
-}
-
-/** @returns {boolean} Whether the event is on the sprites or the background, and not on a menu or the chat */
+/** @returns {boolean} Whether the event is on the sprites, and not on a menu or the chat */
 function isOnScene({ target, isPrimary }) {
-    return isPrimary && target instanceof Element && placed.some(Boolean)
-        && (target.matches('html, body, #bg1, #bg_custom') || Boolean(target.closest('#expression-wrapper')))
-        && !document.body.classList.contains('sprite-view-active')
-        // The tap closes this one
-        && !document.querySelector('.drawer-content.openDrawer');
+    return isPrimary && placed.some(Boolean) && Boolean(getGroup())
+        && target instanceof Element && !target.closest(TAP_IGNORED)
+        && !document.body.matches('.sprite-view-active, .greeting-gallery-backdrop-shown')
+        && ![...document.querySelectorAll(MENUS)].some(x => getComputedStyle(x).display !== 'none');
 }
 
 function onPointerDown(event) {
     tapStart = isOnScene(event) ? { x: event.clientX, y: event.clientY } : null;
 }
 
-function onPointerUp(event) {
+function onPointerUp({ clientX, clientY }) {
     const start = tapStart;
     tapStart = null;
-    if (!start || Math.hypot(event.clientX - start.x, event.clientY - start.y) > TAP_DISTANCE) return;
+    if (!start || Math.hypot(clientX - start.x, clientY - start.y) > TAP_DISTANCE) return;
 
-    const { clientX: x, clientY: y } = event;
-    // The active sprite covers the others, but its empty parts do not
-    if ([...document.querySelectorAll('#expression-holder img.expression')].some(image => isImageAt(image, x, y))) return;
-    const side = x < document.documentElement.clientWidth / 2 ? 'left' : 'right';
-    const image = document.querySelector(`#group_sprites img[data-side="${side}"]`);
-    if (isImageAt(image, x, y)) bringToFront(placed[SIDES.indexOf(side)]);
+    const position = clientX / document.documentElement.clientWidth;
+    const side = position < SIDE_ZONE ? 0 : position >= 1 - SIDE_ZONE ? 1 : null;
+    tapQueue = tapQueue.then(() => changeActive(side)).catch(error => console.error('[Group Sprites]', error));
 }
 
 /**
- * Makes this the active sprite. The one that was active takes its place.
- * @param {Placed} member
+ * Brings another sprite to the front.
+ * @param {number|null} side Index of the side whose sprite changes places with the active one. Null to rotate all sprites.
  */
-async function bringToFront({ avatar, folder, src }) {
+async function changeActive(side) {
+    const [left, right] = placed;
+    const next = placed[side] ?? right ?? left;
     const active = front || findSpeaker()?.avatarFile;
-    kept = [active, ...placed.map(x => x?.avatar)].filter(Boolean);
+    if (!next || !active) return;
+
+    const isFading = () => document.querySelector('#expression-holder .expression-animating');
+    for (const start = Date.now(); isFading() && Date.now() - start < MAX_FADE_TIME;) {
+        await new Promise(resolve => setTimeout(resolve, 50));
+    }
+
     const { sendExpressionCall } = await import('/scripts/extensions/expressions/index.js');
+    kept = [active, left?.avatar, right?.avatar].filter(Boolean);
+    front = next.avatar;
+    const previous = { avatar: active, folder: '', src: '' };
+    // Rotating: the right one comes to the front, the left one goes to the right, the active one to the left
+    if (placed[side] || !left || !right) placed = placed.map(x => x === next ? previous : x);
+    else placed = [previous, left];
+
     // The server encodes only these two characters in the path
-    const overrideSpriteFile = src.split('/').pop().split('?')[0].replace(/%23|%3F/g, decodeURIComponent);
-    await sendExpressionCall(folder, getLastSprites()[avatar].label, { force: true, vnMode: false, overrideSpriteFile });
+    const overrideSpriteFile = next.src.split('/').pop().split('?')[0].replace(/%23|%3F/g, decodeURIComponent);
+    await sendExpressionCall(next.folder, getLastSprites()[next.avatar].label, { force: true, vnMode: false, overrideSpriteFile });
+    await update();
 }
 
 /* Events */
@@ -277,8 +276,9 @@ function onExpressionUpdated({ spriteFolderName, expression, imageSrc }) {
     const group = getGroup();
     if (!group) return;
     const matches = getMembers(group).filter(x => x.activePath === spriteFolderName);
-    // Members can share a folder
-    const member = matches.find(x => x.avatarFile === findSpeaker()?.avatarFile) ?? matches[0];
+    // Members can share a folder. After a tap, it is the tapped one, otherwise the last speaker.
+    const expected = kept.length ? front : findSpeaker()?.avatarFile;
+    const member = matches.find(x => x.avatarFile === expected) ?? matches[0];
     if (!member) return;
     front = member.avatarFile;
     if (imageSrc) getLastSprites()[front] = { folder: spriteFolderName, label: expression, src: imageSrc };

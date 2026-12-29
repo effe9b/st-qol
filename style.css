@@ -82,8 +82,46 @@
     touch-action: pan-y;
 }
 
+.greeting-gallery-panel {
+    position: relative;
+}
+
+.greeting-gallery-group {
+    position: absolute;
+    top: 0;
+    right: 0;
+    /* Larger than it looks, to be easy to tap */
+    padding: 8px;
+    border: 0;
+    color: white;
+    background: none;
+    font: inherit;
+    font-size: 14px;
+    line-height: 32px;
+    cursor: pointer;
+}
+
+.greeting-gallery-group::before {
+    content: '';
+    position: absolute;
+    inset: 8px;
+    border-radius: 16px;
+    background: rgba(0, 0, 0, 0.7);
+}
+
+.greeting-gallery-group > * {
+    position: relative;
+    margin-left: 10px;
+}
+
+.greeting-gallery-group > span {
+    margin: 0 12px 0 6px;
+}
+
 .greeting-gallery-tile {
     position: relative;
+    display: block;
+    width: 100%;
     padding: 0;
     overflow: hidden;
     border: 1px solid var(--SmartThemeBorderColor);
@@ -103,6 +141,7 @@
 }
 
 .greeting-gallery-tile:focus-visible,
+.greeting-gallery-group:focus-visible,
 .greeting-gallery-icon:focus-visible {
     outline: 2px solid var(--SmartThemeQuoteColor);
 }
@@ -137,10 +176,20 @@
     right: 8px;
 }
 
-.greeting-gallery-snippet {
+.greeting-gallery-body {
     position: absolute;
-    inset: 42px 10px auto;
+    inset: 42px 10px 10px;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    gap: 8px;
+    overflow: hidden;
+}
+
+.greeting-gallery-snippet {
     display: -webkit-box;
+    /* Whole lines, also when there are many cards */
+    flex: none;
     overflow: hidden;
     font-size: max(17px, calc(var(--mainFontSize) * 1.1));
     line-height: 1.3;
@@ -150,14 +199,129 @@
     line-clamp: 9;
 }
 
-.greeting-gallery-tile.has-image .greeting-gallery-snippet {
-    inset: auto 0 0;
-    padding: 40px 10px 0;
-    border-bottom: 10px solid rgba(0, 0, 0, 0.85);
-    color: white;
-    background: linear-gradient(transparent, rgba(0, 0, 0, 0.7) 40px, rgba(0, 0, 0, 0.85));
+.greeting-gallery-tile.has-cards:not(.has-image) .greeting-gallery-body {
+    top: 50px;
+}
+
+.greeting-gallery-tile.has-cards .greeting-gallery-snippet {
     -webkit-line-clamp: 4;
     line-clamp: 4;
+}
+
+.greeting-gallery-tile.has-image .greeting-gallery-body {
+    inset: auto 0 0;
+    max-height: 100%;
+    padding: 40px 10px 10px;
+    color: white;
+    background: linear-gradient(transparent, rgba(0, 0, 0, 0.7) 40px, rgba(0, 0, 0, 0.85));
+}
+
+.greeting-gallery-tile.has-image .greeting-gallery-snippet {
+    -webkit-line-clamp: 4;
+    line-clamp: 4;
+}
+
+.greeting-gallery-tile.has-image.has-cards .greeting-gallery-snippet {
+    -webkit-line-clamp: 3;
+    line-clamp: 3;
+}
+
+.greeting-gallery-required {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px;
+}
+
+.greeting-gallery-required > small {
+    width: 100%;
+    font-size: 12px;
+    opacity: 0.8;
+}
+
+.greeting-gallery-chip {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    min-width: 0;
+    max-width: 100%;
+    padding-right: 10px;
+    border-radius: 14px;
+    color: white;
+    background: rgba(255, 255, 255, 0.18);
+    font-size: 14px;
+    line-height: 28px;
+}
+
+.greeting-gallery-chip > span:last-child,
+.greeting-gallery-card-name {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.greeting-gallery-chip.missing {
+    background: rgba(170, 40, 40, 0.75);
+}
+
+/* Also inside the panels, where other images fill the panel */
+.greeting-gallery-avatar,
+.greeting-gallery-tile img.greeting-gallery-avatar {
+    position: static;
+    flex: none;
+    width: 28px;
+    height: 28px;
+    border-radius: 50%;
+    object-fit: cover;
+    font-size: 13px;
+    line-height: 28px;
+    text-align: center;
+}
+
+.greeting-gallery-editor,
+.greeting-gallery-editor > label,
+.greeting-gallery-cards {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+}
+
+.greeting-gallery-editor {
+    gap: 12px;
+}
+
+.greeting-gallery-editor h3 {
+    margin: 0;
+}
+
+.greeting-gallery-cards-list {
+    height: 40vh;
+    height: 40dvh;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+}
+
+.greeting-gallery-card-row {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    min-height: 48px;
+    cursor: pointer;
+}
+
+.greeting-gallery-card-row[hidden] {
+    display: none;
+}
+
+.greeting-gallery-card-row .greeting-gallery-avatar {
+    width: 38px;
+    height: 38px;
+    line-height: 38px;
+}
+
+.greeting-gallery-card-row small {
+    margin-left: auto;
+    opacity: 0.8;
 }
 
 @media screen and (min-width: 1001px) {
@@ -209,6 +373,7 @@ body.greeting-gallery-backdrop-shown #chat .mes {
 
 /* Sprites would cover the image. They appear with the first message. */
 body.greeting-gallery-backdrop-shown #expression-wrapper,
+body.greeting-gallery-backdrop-shown #group_sprites,
 body.greeting-gallery-backdrop-shown #visual-novel-wrapper {
     visibility: hidden !important;
 }

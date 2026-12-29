@@ -13,12 +13,24 @@ const IMAGE_PATTERNS = [
 ];
 const SNIPPET_LENGTH = 160;
 
-/** @typedef {{ index: number, text: string, hash: string, url: string }} Greeting `index` is the swipe of the first message */
+/** @typedef {{ avatar: string, name: string }} Card */
 /** @typedef {{ hash: string, index: number, url: string }} SavedImage */
+/** @typedef {{ hash: string, index: number, cards: Card[] }} SavedCards */
+/**
+ * @typedef {object} Greeting
+ * @property {number} index Swipe of the first message
+ * @property {string} text
+ * @property {string} hash
+ * @property {string} url Image to show, or empty
+ * @property {Card[]} cards Required cards
+ * @property {SavedImage} [savedImage]
+ * @property {SavedCards} [savedCards]
+ */
 
 /** @type {HTMLElement|null} */
 let gallery = null;
 let editing = false;
+let isCreatingGroup = false;
 let activated = false;
 /** @type {{ x: number, y: number }|null} Where the finger touched the image */
 let touchStart = null;
@@ -43,10 +55,9 @@ function isUsableUrl(url) {
 }
 
 /** Mirrors the "Ext. Media" rule of the chat, because card images can come from strangers. */
-function isAllowed(url) {
+function isAllowed(url, avatar = getCharacter()?.avatar) {
     if (new URL(url, location.origin).origin === location.origin) return true;
     const { powerUserSettings } = getContext();
-    const avatar = getCharacter()?.avatar;
     if (powerUserSettings.external_media_allowed_overrides.includes(avatar)) return true;
     if (powerUserSettings.external_media_forbidden_overrides.includes(avatar)) return false;
     return !powerUserSettings.forbid_external_media;
@@ -66,14 +77,18 @@ function findImage(text) {
     return '';
 }
 
-/** @returns {SavedImage[]} */
-function getSavedImages() {
-    const images = getCharacter()?.data?.extensions?.[MODULE_NAME]?.images;
-    return Array.isArray(images) ? images.filter(x => typeof x?.url === 'string' && isUsableUrl(x.url)) : [];
+/** @returns {{ images: SavedImage[], cards: SavedCards[] }} What the character card has for its greetings */
+function getSaved() {
+    const { images, cards } = getCharacter()?.data?.extensions?.[MODULE_NAME] ?? {};
+    const isCard = x => typeof x?.avatar === 'string' && typeof x?.name === 'string';
+    return {
+        images: Array.isArray(images) ? images.filter(x => typeof x?.url === 'string' && isUsableUrl(x.url)) : [],
+        cards: Array.isArray(cards) ? cards.filter(x => Array.isArray(x?.cards) && x.cards.every(isCard)) : [],
+    };
 }
 
 /**
- * Lists the starting messages of the open chat. Images are matched by the text of the greeting, so they
+ * Lists the starting messages of the open chat. Images and cards are matched by the text of the greeting, so they
  * survive reordering, and by position when the text was edited.
  * @returns {Greeting[]}
  */
@@ -82,11 +97,14 @@ function getGreetings() {
     const message = chat[0];
     const texts = message.swipes?.length ? message.swipes : [message.mes];
     const hashes = texts.map(hashText);
-    const saved = getSavedImages();
+    const { images, cards } = getSaved();
     return texts.map((text, index) => {
-        const image = saved.find(x => x.hash === hashes[index])
-            ?? saved.find(x => x.index === index && !hashes.includes(x.hash));
-        return { index, text, hash: hashes[index], url: image?.url ?? findImage(substituteParams(text)) };
+        const find = list => list.find(x => x.hash === hashes[index])
+            ?? list.find(x => x.index === index && !hashes.includes(x.hash));
+        const savedImage = find(images);
+        const savedCards = find(cards);
+        const url = savedImage?.url ?? findImage(substituteParams(text));
+        return { index, text, hash: hashes[index], url, cards: savedCards?.cards ?? [], savedImage, savedCards };
     });
 }
 
@@ -127,16 +145,28 @@ function hideBackdrop() {
     setTimeout(() => backdrop.remove(), 400);
 }
 
+/** @returns {string} Image of the selected greeting while the chat is unstarted, or empty */
+function getBackdropUrl() {
+    const { chat, chatMetadata, groupId } = getContext();
+    if (isUnstartedChat()) {
+        const { url } = getGreetings()[chat[0].swipe_id ?? 0] ?? {};
+        return url && isAllowed(url) ? url : '';
+    }
+    // A group chat created from a greeting. The media setting of the character applies.
+    const { url, avatar } = chatMetadata[MODULE_NAME] ?? {};
+    return groupId && chat.length === 1 && url && isUsableUrl(url) && isAllowed(url, avatar) ? url : '';
+}
+
 /** Shows the image of the selected greeting while the chat is unstarted, and removes it otherwise. */
 function updateBackdrop() {
-    const greeting = isUnstartedChat() ? getGreetings()[getContext().chat[0].swipe_id ?? 0] : null;
-    if (!greeting?.url || !isAllowed(greeting.url)) {
+    const url = getBackdropUrl();
+    if (!url) {
         revealChat();
         return hideBackdrop();
     }
 
     const current = document.getElementById('greeting_gallery_backdrop');
-    if (current?.getAttribute('src') === greeting.url) return;
+    if (current?.getAttribute('src') === url) return;
     hideBackdrop();
 
     const image = document.createElement('img');
@@ -148,14 +178,14 @@ function updateBackdrop() {
         revealChat();
         hideBackdrop();
     });
-    image.src = greeting.url;
+    image.src = url;
     document.body.append(image);
     document.body.classList.add(BACKDROP_CLASS);
 
     // The same picture inside the message would be shown twice
     const style = document.createElement('style');
     style.id = 'greeting_gallery_hidden_image';
-    style.textContent = `#chat .mes_text img[src="${CSS.escape(greeting.url)}"] { display: none; }`;
+    style.textContent = `#chat .mes_text img[src="${CSS.escape(url)}"] { display: none; }`;
     document.head.append(style);
 
     scrollToStart();
@@ -243,26 +273,226 @@ async function pickGreeting(greeting) {
     dismissGallery();
 }
 
-/** @param {Greeting} greeting */
-async function editImage(greeting) {
-    const { Popup, t, writeExtensionField, characters } = getContext();
-    const { avatar } = getCharacter();
-    const saved = getSavedImages();
-    const own = saved.find(x => x.hash === greeting.hash) ?? saved.find(x => x.url === greeting.url && x.index === greeting.index);
+/**
+ * Finds a required card in the library. The file name can differ on other installations, so the name counts more.
+ * @param {Card} card
+ */
+function findCharacter({ avatar, name }) {
+    const { characters } = getContext();
+    return characters.find(x => x.avatar === avatar && x.name === name)
+        ?? characters.find(x => x.name === name)
+        ?? characters.find(x => x.avatar === avatar);
+}
 
-    const input = await Popup.show.input(t`Image URL`, t`Leave empty to use the first image in the message.`, own?.url ?? '', { placeholder: 'https://files.catbox.moe/...' });
-    if (typeof input !== 'string') return;
-    const url = input.trim();
-    if (url && !isUsableUrl(url)) {
-        toastr.error(t`The image URL has to start with https://`);
+/** @param {string|undefined} avatar Avatar file, or nothing for a card that is not in the library */
+function createAvatar(avatar) {
+    if (!avatar) return createElement('span', 'greeting-gallery-avatar fa-solid fa-user-slash');
+    const image = document.createElement('img');
+    image.className = 'greeting-gallery-avatar';
+    image.alt = '';
+    image.loading = 'lazy';
+    image.src = getContext().getThumbnailUrl('avatar', avatar);
+    return image;
+}
+
+/**
+ * Creates a list of all characters to select from, with the selected ones first.
+ * @param {Card[]} cards Selected cards
+ * @returns {{ element: HTMLElement, getSelected: () => Card[] }}
+ */
+function createCardPicker(cards) {
+    const { t, characters } = getContext();
+    const own = getCharacter().avatar;
+    const selected = cards.map(card => ({ card, character: findCharacter(card) }));
+    const others = characters
+        .filter(x => x.avatar !== own && !selected.some(({ character }) => character === x))
+        .map(character => ({ card: { avatar: character.avatar, name: character.name }, character }))
+        .sort((a, b) => a.card.name.localeCompare(b.card.name));
+
+    const list = createElement('div', 'greeting-gallery-cards-list');
+    const rows = [...selected, ...others].map(({ card, character }, index) => {
+        const row = createElement('label', 'greeting-gallery-card-row');
+        const checkbox = document.createElement('input');
+        checkbox.type = 'checkbox';
+        checkbox.checked = index < selected.length;
+        row.append(checkbox, createAvatar(character?.avatar), createElement('span', 'greeting-gallery-card-name', card.name));
+        if (!character) row.append(createElement('small', '', t`Not found`));
+        list.append(row);
+        // Keeps the link up to date with the library
+        return { row, checkbox, card: character ? { avatar: character.avatar, name: character.name } : card };
+    });
+
+    const search = document.createElement('input');
+    search.type = 'search';
+    search.className = 'text_pole';
+    search.placeholder = t`Search...`;
+    search.setAttribute('aria-label', t`Search characters`);
+    search.addEventListener('input', () => {
+        const query = search.value.trim().toLowerCase();
+        for (const { row, card } of rows) row.hidden = !card.name.toLowerCase().includes(query);
+    });
+    // Enter would save and close the popup
+    search.addEventListener('keydown', event => event.key === 'Enter' && event.stopPropagation());
+
+    const element = createElement('div', 'greeting-gallery-cards');
+    element.append(search, list);
+    return { element, getSelected: () => rows.filter(x => x.checkbox.checked).map(x => x.card) };
+}
+
+/** @param {Greeting} greeting */
+async function editGreeting(greeting) {
+    const { Popup, POPUP_TYPE, POPUP_RESULT, t, writeExtensionField, characters } = getContext();
+    const { avatar } = getCharacter();
+    const { images, cards } = getSaved();
+
+    const urlInput = document.createElement('input');
+    urlInput.type = 'text';
+    urlInput.inputMode = 'url';
+    urlInput.className = 'text_pole';
+    urlInput.name = 'greeting_image';
+    urlInput.value = greeting.savedImage?.url ?? '';
+    urlInput.placeholder = 'https://files.catbox.moe/...';
+    const urlLabel = createElement('label', '', t`Image URL`);
+    urlLabel.append(urlInput, createElement('small', '', t`Leave empty to use the first image in the message.`));
+    const picker = createCardPicker(greeting.cards);
+
+    const content = createElement('div', 'greeting-gallery-editor');
+    content.append(
+        createElement('h3', '', t`Starting message ${greeting.index + 1}`),
+        urlLabel,
+        createElement('div', '', t`Required cards`),
+        picker.element,
+    );
+
+    const isValid = () => !urlInput.value.trim() || isUsableUrl(urlInput.value.trim());
+    const result = await new Popup(content, POPUP_TYPE.CONFIRM, '', {
+        okButton: t`Save`,
+        cancelButton: t`Cancel`,
+        leftAlign: true,
+        allowVerticalScrolling: true,
+        onClosing: popup => {
+            if (popup.result !== POPUP_RESULT.AFFIRMATIVE || isValid()) return true;
+            toastr.error(t`The image URL has to start with https://`);
+            return false;
+        },
+    }).show();
+    if (result !== POPUP_RESULT.AFFIRMATIVE) return;
+
+    const { hash, index } = greeting;
+    const url = urlInput.value.trim();
+    const selected = picker.getSelected();
+    const newImages = images.filter(x => x !== greeting.savedImage);
+    const newCards = cards.filter(x => x !== greeting.savedCards);
+    if (url) newImages.push({ hash, index, url });
+    if (selected.length) newCards.push({ hash, index, cards: selected });
+    const characterId = characters.findIndex(x => x.avatar === avatar);
+    await writeExtensionField(characterId, MODULE_NAME, { images: newImages, cards: newCards });
+    if (gallery) renderGallery();
+}
+
+/** @param {Card[]} cards */
+function createRequiredCards(cards) {
+    const { t } = getContext();
+    const list = createElement('span', 'greeting-gallery-required');
+    list.append(createElement('small', '', t`Required cards`));
+    for (const card of cards) {
+        const character = findCharacter(card);
+        const chip = createElement('span', 'greeting-gallery-chip');
+        chip.classList.toggle('missing', !character);
+        chip.title = character ? card.name : t`${card.name}: not found`;
+        chip.append(createAvatar(character?.avatar), createElement('span', '', card.name));
+        list.append(chip);
+    }
+    return list;
+}
+
+/**
+ * Creates a group with this character and the required cards, and opens it with the greeting as the first message.
+ * @param {Greeting} greeting
+ */
+async function createGroupChat(greeting) {
+    const { Popup, t, groups, getCharacters, getRequestHeaders, getThumbnailUrl, humanizedDateTime, substituteParams } = getContext();
+    const owner = getCharacter();
+    const missing = greeting.cards.filter(x => !findCharacter(x));
+    const members = [...new Set([owner, ...greeting.cards.map(findCharacter).filter(Boolean)])];
+    if (members.length < 2) {
+        toastr.error(t`Required cards not found.`);
         return;
     }
+    if (missing.length) {
+        const names = document.createElement('span');
+        names.textContent = missing.map(x => x.name).join(', ');
+        if (!await Popup.show.confirm(t`Create the group chat without the missing cards?`, names.innerHTML)) return;
+    }
 
-    const images = saved.filter(x => x !== own);
-    if (url) images.push({ hash: greeting.hash, index: greeting.index, url });
-    const characterId = characters.findIndex(x => x.avatar === avatar);
-    await writeExtensionField(characterId, MODULE_NAME, { images });
-    if (gallery) renderGallery();
+    const baseName = t`Group: ${members.map(x => x.name).join(', ')}`;
+    let name = baseName;
+    for (let i = 2; groups.some(x => x.name === name); i++) name = `${baseName} (${i})`;
+    const chatId = humanizedDateTime();
+    const post = async (url, body) => {
+        const response = await fetch(url, { method: 'POST', headers: getRequestHeaders(), body: JSON.stringify(body) });
+        if (!response.ok) throw new Error(`${url}: ${response.status}`);
+        return response.json();
+    };
+
+    // The same steps as "Convert to group chat". The chat is saved first, so that no group without its greeting remains after an error.
+    const metadata = { [MODULE_NAME]: { url: greeting.url, avatar: owner.avatar } };
+    const message = {
+        name: owner.name,
+        is_user: false,
+        is_system: false,
+        send_date: new Date().toISOString(),
+        mes: substituteParams(greeting.text),
+        original_avatar: owner.avatar,
+        force_avatar: getThumbnailUrl('avatar', owner.avatar),
+        extra: { gen_id: Date.now() },
+    };
+    const header = { chat_metadata: metadata, user_name: 'unused', character_name: 'unused' };
+    await post('/api/chats/group/save', { id: chatId, chat: [header, message] });
+    const group = await post('/api/groups/create', {
+        name,
+        members: members.map(x => x.avatar),
+        // Shows the avatars of the members
+        avatar_url: 'img/ai4.png',
+        chat_id: chatId,
+        chats: [chatId],
+    });
+    await getCharacters();
+
+    closeGallery();
+    const { openGroupById } = await import('/scripts/group-chats.js');
+    const { setActiveGroup } = await import('/script.js');
+    if (await openGroupById(group.id)) setActiveGroup(group.id);
+}
+
+/** @param {Greeting} greeting */
+async function onGroupClick(greeting) {
+    if (isCreatingGroup) return;
+    isCreatingGroup = true;
+    try {
+        await createGroupChat(greeting);
+    } catch (error) {
+        console.error('[Greeting Gallery]', error);
+        toastr.error(getContext().t`Could not create the group chat.`);
+    } finally {
+        isCreatingGroup = false;
+    }
+}
+
+/** @param {Greeting} greeting */
+function createPanel(greeting) {
+    const { t } = getContext();
+    const panel = createElement('div', 'greeting-gallery-panel');
+    panel.append(createTile(greeting));
+    if (greeting.cards.length && !editing) {
+        const button = createElement('button', 'greeting-gallery-group');
+        button.type = 'button';
+        button.title = t`Create a group chat with the required cards`;
+        button.append(createElement('i', 'fa-solid fa-users'), createElement('span', '', t`Group chat`));
+        button.addEventListener('click', () => onGroupClick(greeting));
+        panel.append(button);
+    }
+    return panel;
 }
 
 /** @param {Greeting} greeting */
@@ -286,12 +516,18 @@ function createTile(greeting) {
     }
 
     tile.append(createElement('span', 'greeting-gallery-number', String(greeting.index + 1)));
-    tile.append(createElement('span', 'greeting-gallery-snippet', snippet));
-    if (editing) {
-        tile.title = t`Set image`;
-        tile.append(createElement('span', 'greeting-gallery-badge fa-solid fa-image'));
+    const body = createElement('span', 'greeting-gallery-body');
+    body.append(createElement('span', 'greeting-gallery-snippet', snippet));
+    if (greeting.cards.length) {
+        tile.classList.add('has-cards');
+        body.append(createRequiredCards(greeting.cards));
     }
-    tile.addEventListener('click', () => editing ? editImage(greeting) : pickGreeting(greeting));
+    tile.append(body);
+    if (editing) {
+        tile.title = t`Edit`;
+        tile.append(createElement('span', 'greeting-gallery-badge fa-solid fa-pencil'));
+    }
+    tile.addEventListener('click', () => editing ? editGreeting(greeting) : pickGreeting(greeting));
     return tile;
 }
 
@@ -314,20 +550,20 @@ function renderGallery() {
     const scrollTop = gallery.querySelector('.greeting-gallery-grid')?.scrollTop ?? 0;
 
     const header = createElement('div', 'greeting-gallery-header');
-    const editButton = createIconButton('fa-pencil', t`Edit images`, () => {
+    const editButton = createIconButton('fa-pencil', t`Edit images and required cards`, () => {
         editing = !editing;
         renderGallery();
     });
     editButton.classList.toggle('active', editing);
     editButton.setAttribute('aria-pressed', String(editing));
     header.append(
-        createElement('h3', '', editing ? t`Select a message to set its image` : getCharacter().name),
+        createElement('h3', '', editing ? t`Select a message to edit` : getCharacter().name),
         editButton,
         createIconButton('fa-xmark', t`Close`, dismissGallery),
     );
 
     const grid = createElement('div', 'greeting-gallery-grid');
-    grid.append(...greetings.map(createTile));
+    grid.append(...greetings.map(createPanel));
 
     gallery.replaceChildren(header);
     gallery.append(grid);
