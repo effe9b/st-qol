@@ -2,6 +2,9 @@
 const WELCOME_SELECTOR = '#chat > .welcomePanel';
 /** It has a message of the assistant and a hint */
 const WELCOME_MESSAGES = 2;
+/** Key of the selected view in the account storage */
+const VIEW_KEY = 'QoLTweaks_LandingPageView';
+const VIEW = { RECENT: 'recent', CHARACTERS: 'characters' };
 
 /**
  * @typedef {object} Entry A character or a group
@@ -32,9 +35,19 @@ let activated = false;
 const getContext = () => SillyTavern.getContext();
 const getScript = () => import('/script.js');
 
-/** @returns {Entry[]} Characters and groups, the last used ones first */
+/** @returns {string} */
+function getView() {
+    return getContext().accountStorage.getItem(VIEW_KEY) === VIEW.CHARACTERS ? VIEW.CHARACTERS : VIEW.RECENT;
+}
+
+/** @returns {Entry[]} Only characters by name, or characters and groups with the last used ones first */
 function getEntries() {
     const { characters, groups } = getContext();
+    if (getView() === VIEW.CHARACTERS) {
+        return characters
+            .map(x => ({ key: x.avatar, name: x.name, avatars: [x.avatar], avatar: x.avatar, date: 0 }))
+            .sort((a, b) => a.name.localeCompare(b.name));
+    }
     return [
         ...characters.map(x => ({ key: x.avatar, name: x.name, avatars: [x.avatar], avatar: x.avatar, date: Number(x.date_last_chat) || 0 })),
         ...groups.map(x => ({
@@ -50,24 +63,64 @@ function getEntries() {
 /* Opening chats */
 
 /**
+ * Opens a character or a group with one of its chats. The chat is set before, not opened after the last one: when two
+ * chats open in a row, the core skips the sprite of the second one, because the first is still fading in.
  * @param {Entry} entry
+ * @param {string} [chatName] Leave empty for the last chat
  * @returns {Promise<boolean>} Whether it is open now
  */
-async function openEntry({ avatar, groupId }) {
-    const { characters, selectCharacterById, saveSettingsDebounced } = getContext();
-    const { setActiveCharacter, setActiveGroup } = await getScript();
-    if (groupId) {
-        const { openGroupById } = await import('/scripts/group-chats.js');
-        await openGroupById(groupId);
-        if (getContext().groupId !== groupId) return false;
-        setActiveGroup(groupId);
-    } else {
-        await selectCharacterById(characters.findIndex(x => x.avatar === avatar));
-        const { characterId, groupId: openGroup } = getContext();
-        if (openGroup || characters[characterId]?.avatar !== avatar) return false;
-        setActiveCharacter(avatar);
+async function openEntry(entry, chatName = '') {
+    const { saveSettingsDebounced } = getContext();
+    const isOpen = await (entry.groupId ? openGroup(entry.groupId, chatName) : openCharacter(entry.avatar, chatName));
+    if (isOpen) saveSettingsDebounced();
+    return isOpen;
+}
+
+/**
+ * @param {string} avatar
+ * @param {string} chatName
+ */
+async function openCharacter(avatar, chatName) {
+    const { characters, selectCharacterById } = getContext();
+    const { setActiveCharacter, createOrEditCharacter } = await getScript();
+    const find = () => characters.findIndex(x => x.avatar === avatar);
+    const character = characters[find()];
+    if (!character) return false;
+    const lastChat = character.chat;
+    if (chatName) character.chat = chatName;
+    await selectCharacterById(find());
+    const { characterId, groupId } = getContext();
+    if (groupId || characters[characterId]?.avatar !== avatar) {
+        character.chat = lastChat;
+        return false;
     }
-    saveSettingsDebounced();
+    setActiveCharacter(avatar);
+    // Saves it as the last chat, like the core
+    if (chatName && chatName !== lastChat) await createOrEditCharacter(new CustomEvent('newChat'));
+    return true;
+}
+
+/**
+ * @param {string} id
+ * @param {string} chatName
+ */
+async function openGroup(id, chatName) {
+    const { openGroupById, editGroup } = await import('/scripts/group-chats.js');
+    const { setActiveGroup } = await getScript();
+    const group = getContext().groups.find(x => x.id === id);
+    if (!group) return false;
+    const { chats, chat_id: lastChat } = group;
+    if (chatName) {
+        if (!chats.includes(chatName)) group.chats = [...chats, chatName];
+        group.chat_id = chatName;
+    }
+    await openGroupById(id);
+    if (getContext().groupId !== id) {
+        Object.assign(group, { chats, chat_id: lastChat });
+        return false;
+    }
+    setActiveGroup(id);
+    if (chatName && chatName !== lastChat) await editGroup(id, true, false);
     return true;
 }
 
@@ -88,15 +141,25 @@ async function runOpening(open) {
     }
 }
 
+/**
+ * @param {Entry} entry
+ * @returns {Promise<string>} Name for a new chat, or empty if the last chat is still a new one
+ */
+async function getNewChatName(entry) {
+    const { characters, groups, humanizedDateTime } = getContext();
+    const lastChat = entry.groupId
+        ? groups.find(x => x.id === entry.groupId)?.chat_id
+        : characters.find(x => x.avatar === entry.avatar)?.chat;
+    const chats = await fetchChats(entry);
+    const isStarted = chats.some(x => x.file_name === lastChat && x.message_count > 1);
+    if (!isStarted) return '';
+    return entry.groupId ? humanizedDateTime() : `${entry.name} - ${humanizedDateTime()}`;
+}
+
 /** @param {Entry} entry */
 function startNewChat(entry) {
     return runOpening(async () => {
-        if (!await openEntry(entry)) return;
-        // The last chat can be a new one already
-        if (getContext().chat.some(x => x.is_user) || getContext().chat.length > 1) {
-            const { doNewChat } = await getScript();
-            await doNewChat();
-        }
+        if (!await openEntry(entry, await getNewChatName(entry))) return;
         const { showGreetings } = await import('./greeting-gallery.js');
         showGreetings();
     });
@@ -108,11 +171,7 @@ function startNewChat(entry) {
  */
 function openChat(entry, fileName) {
     return runOpening(async () => {
-        if (!await openEntry(entry)) return;
-        const { openCharacterChat, openGroupChat, getCurrentChatId } = getContext();
-        if (getCurrentChatId() === fileName) return;
-        if (entry.groupId) await openGroupChat(entry.groupId, fileName);
-        else await openCharacterChat(fileName);
+        await openEntry(entry, fileName);
     });
 }
 
@@ -195,7 +254,7 @@ function createListView() {
     logo.src = 'img/logo.png';
     logo.alt = '';
     const version = document.querySelector(`${WELCOME_SELECTOR} .welcomeHeaderVersionDisplay`)?.textContent ?? 'SillyTavern';
-    header.append(logo, createElement('span', 'landing-page-version', version), createIconButton('fa-clock-rotate-left', t`Show recent chats`, () => {
+    header.append(logo, createElement('span', 'landing-page-version', version), createIconButton('fa-house', t`Start page of SillyTavern`, () => {
         isDismissed = true;
         update();
     }));
@@ -209,8 +268,26 @@ function createListView() {
     search.addEventListener('input', () => filterTiles(grid, search.value));
 
     const view = createElement('div', 'landing-page-list');
-    view.append(header, search, grid);
+    view.append(header, createViewButtons(), search, grid);
     return view;
+}
+
+function createViewButtons() {
+    const { t, accountStorage } = getContext();
+    const container = createElement('div', 'landing-page-views');
+    const buttons = [[VIEW.RECENT, t`Recent`], [VIEW.CHARACTERS, t`Characters`]].map(([view, label]) => {
+        const button = createButton('', () => {
+            accountStorage.setItem(VIEW_KEY, view);
+            showSelected();
+            renderTiles();
+            page.querySelector('.landing-page-grid').scrollTop = 0;
+        }, label);
+        return { view, button };
+    });
+    const showSelected = () => buttons.forEach(({ view, button }) => button.setAttribute('aria-pressed', String(view === getView())));
+    showSelected();
+    container.append(...buttons.map(x => x.button));
+    return container;
 }
 
 function filterTiles(grid, value) {

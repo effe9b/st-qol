@@ -12,13 +12,17 @@ Remove the separate extensions **Greeting Gallery** and **Sprite Set Gallery** f
 
 ## Landing Page
 
-On phones, replaces the start page with previews of all characters and groups, the last used ones first.
+![Landing page with recent chats, all characters, and the chats of one character](previews/landing-page.webp)
+
+On phones, replaces the start page with previews. **Recent** shows characters and groups, the last used ones first. **Characters** shows only characters, by name. The page opens with the last selected one.
 
 - Select one to start a new chat or to open one of its chats. The most recent chat is at the top.
 - A new chat opens the **Greeting Gallery**.
-- The clock button shows the start page of SillyTavern, with recent chats, links and **Temporary Chat**. **Characters** goes back.
+- The house button shows the start page of SillyTavern, with recent chats, links and **Temporary Chat**. **Characters** goes back.
 
 ## Greeting Gallery
+
+![Greeting panels, the image of a selected greeting, and the chat over it](previews/greeting-gallery.webp)
 
 Shows a character's starting messages as full-screen image panels when a new chat opens.
 
@@ -35,6 +39,8 @@ SillyTavern blocks external images by default. Allow them for a character with *
 Image URLs and the names of required cards are saved in the character card (`data.extensions.greeting_gallery`) and are included when the card is exported.
 
 ## Sprite Set Gallery
+
+![Sprite sets, expressions, and the images of one expression](previews/sprite-set-gallery.webp)
 
 Replaces the long sprite list of **Character Expressions** with three levels of previews:
 
@@ -54,9 +60,13 @@ An expression with a single image is shown right away. Images are shown when the
 
 ## Sprite View
 
+![A chat, and its sprite on the whole screen](previews/sprite-view.webp)
+
 The portrait button beside the message input hides the chat and shows the current sprite on the whole screen below the top bar. On upright screens, the sprite is enlarged to fill it, and cropped where it does not fit. Select it again to return to the chat. The sprite follows expression changes.
 
 ## Group Sprites
+
+![Sprites of three members, rotated by a tap, and a member who is writing](previews/group-chats.webp)
 
 On phones in Visual Novel mode, group chats also show the sprites of two other members behind the active one, each in one half of the screen. They are as large as the active sprite, and cropped to their half. In larger groups, these are the members who spoke last. Members who did not speak yet fill the free places.
 

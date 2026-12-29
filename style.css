@@ -653,9 +653,26 @@ body.sprite-view-active #form_sheld [data-action-id="qol-tweaks:sprite-view"] {
     position: fixed;
     box-sizing: border-box;
     color: var(--SmartThemeBodyColor);
-    background: linear-gradient(var(--SmartThemeBlurTintColor), var(--SmartThemeBlurTintColor)), rgb(20, 20, 22);
     /* Above the chat, below menus and the top bar */
     z-index: 34;
+}
+
+/* The page has no background of its own, to show the one of SillyTavern */
+body:has(> #landing_page) #chat,
+body:has(> #landing_page) #chat * {
+    visibility: hidden !important;
+}
+
+/* Keeps text readable on any background */
+.landing-page-header,
+.landing-page-views button,
+.landing-page-list > .text_pole,
+.landing-page-new,
+.landing-page-details > h4,
+.landing-page-grid > p,
+.landing-page-chats > p,
+.landing-page-chat {
+    background: linear-gradient(var(--SmartThemeBlurTintColor), var(--SmartThemeBlurTintColor)), rgba(20, 20, 22, 0.6);
 }
 
 #landing_page.opening {
@@ -687,7 +704,11 @@ body.sprite-view-active #form_sheld [data-action-id="qol-tweaks:sprite-view"] {
     display: flex;
     align-items: center;
     gap: 10px;
-    min-height: 56px;
+    box-sizing: border-box;
+    min-height: 50px;
+    margin: 8px 0;
+    padding-left: 10px;
+    border-radius: 12px;
 }
 
 .landing-page-header > img {
@@ -723,6 +744,28 @@ body.sprite-view-active #form_sheld [data-action-id="qol-tweaks:sprite-view"] {
     background: none;
     font-size: 20px;
     cursor: pointer;
+}
+
+.landing-page-views {
+    flex: none;
+    display: flex;
+    gap: 8px;
+    margin-bottom: 10px;
+}
+
+.landing-page-views button {
+    flex: 1;
+    min-height: 44px;
+    border: 1px solid var(--SmartThemeBorderColor);
+    border-radius: 10px;
+    color: inherit;
+    font: inherit;
+    cursor: pointer;
+}
+
+.landing-page-views button[aria-pressed='true'] {
+    border-color: var(--SmartThemeQuoteColor);
+    box-shadow: inset 0 0 0 100px var(--white20a);
 }
 
 .landing-page-list > .text_pole {
@@ -863,7 +906,6 @@ body.sprite-view-active #form_sheld [data-action-id="qol-tweaks:sprite-view"] {
     border: 1px solid var(--SmartThemeQuoteColor);
     border-radius: 12px;
     color: inherit;
-    background: var(--white20a);
     font: inherit;
     font-size: max(17px, calc(var(--mainFontSize) * 1.1));
     cursor: pointer;
@@ -871,7 +913,18 @@ body.sprite-view-active #form_sheld [data-action-id="qol-tweaks:sprite-view"] {
 
 .landing-page-details > h4 {
     flex: none;
-    margin: 16px 0 8px;
+    align-self: flex-start;
+    margin: 14px 0 8px;
+    padding: 4px 12px;
+    border-radius: 10px;
+}
+
+.landing-page-grid > p,
+.landing-page-chats > p {
+    grid-column: 1 / -1;
+    margin: 0;
+    padding: 12px;
+    border-radius: 12px;
 }
 
 .landing-page-chats {
@@ -899,7 +952,6 @@ body.sprite-view-active #form_sheld [data-action-id="qol-tweaks:sprite-view"] {
     border: 1px solid var(--SmartThemeBorderColor);
     border-radius: 12px;
     color: inherit;
-    background: var(--black30a);
     font: inherit;
     text-align: left;
     cursor: pointer;
@@ -935,6 +987,7 @@ body.sprite-view-active #form_sheld [data-action-id="qol-tweaks:sprite-view"] {
 
 .landing-page-tile:focus-visible,
 .landing-page-icon:focus-visible,
+.landing-page-views button:focus-visible,
 .landing-page-new:focus-visible,
 .landing-page-chat:focus-visible {
     outline: 2px solid var(--SmartThemeQuoteColor);
@@ -948,9 +1001,9 @@ body.sprite-view-active #form_sheld [data-action-id="qol-tweaks:sprite-view"] {
     display: flex;
     gap: 10px;
     box-sizing: border-box;
-    height: 60px;
-    /* Room for the light around the avatar */
-    padding: 6px 10px;
+    height: 54px;
+    /* Room for the light around the avatar. None below, where the chat is. */
+    padding: 6px 10px 0;
     overflow-x: auto;
     overscroll-behavior: contain;
     scrollbar-width: none;
@@ -961,7 +1014,7 @@ body.sprite-view-active #form_sheld [data-action-id="qol-tweaks:sprite-view"] {
     width: 48px;
     height: 48px;
     padding: 0;
-    border: 2px solid var(--SmartThemeBorderColor);
+    border: 1px solid var(--SmartThemeBorderColor);
     border-radius: 50%;
     background: rgb(20, 20, 22);
     cursor: pointer;
@@ -1027,9 +1080,9 @@ body.greeting-gallery-backdrop-shown.greeting-gallery-chat-hidden #form_sheld {
 /* In Visual Novel mode on phones, the chat keeps its size and the avatars are over the sprites */
 @media screen and (max-width: 1000px) {
     body.waifuMode #sheld:has(> #group_speakers) {
-        height: calc(40vh + 60px);
-        height: calc(40dvh + 60px);
-        top: calc(60vh - 60px);
-        top: calc(60dvh - 60px);
+        height: calc(40vh + 54px);
+        height: calc(40dvh + 54px);
+        top: calc(60vh - 54px);
+        top: calc(60dvh - 54px);
     }
 }

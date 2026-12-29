@@ -95,6 +95,19 @@ function createMember({ avatar, name, muted }) {
     return button;
 }
 
+/**
+ * Moves the row down to the chat, or to the message input while the chat is hidden. Themes and custom CSS can leave a
+ * space between them.
+ */
+function place() {
+    if (!row) return;
+    row.style.translate = '';
+    const isBelowChat = getComputedStyle(row).order !== '0';
+    const target = document.getElementById(isBelowChat ? 'form_sheld' : 'chat');
+    const gap = target.getBoundingClientRect().top - row.getBoundingClientRect().bottom;
+    if (gap > 0) row.style.translate = `0 ${gap}px`;
+}
+
 /** Shows the members of the open group above the chat. */
 function update() {
     const { characters, groups, groupId } = getContext();
@@ -110,7 +123,7 @@ function update() {
     }
 
     const state = JSON.stringify([groupId, members]);
-    if (row && state === rowState) return;
+    if (row && state === rowState) return place();
     rowState = state;
     row?.remove();
     row = document.createElement('div');
@@ -118,6 +131,7 @@ function update() {
     row.append(...members.map(createMember));
     document.getElementById('chat').before(row);
     showWriter();
+    place();
 }
 
 export function initGroupSpeakers() {
@@ -128,6 +142,10 @@ export function initGroupSpeakers() {
     for (const name of ['CHAT_CHANGED', 'GROUP_UPDATED', 'CHARACTER_PAGE_LOADED', 'CHARACTER_EDITED']) {
         eventSource.on(eventTypes[name], update);
     }
+    const resizeObserver = new ResizeObserver(place);
+    for (const id of ['sheld', 'chat', 'form_sheld']) resizeObserver.observe(document.getElementById(id));
+    // Visual Novel mode, the image of a greeting and other changes of the layout
+    new MutationObserver(place).observe(document.body, { attributes: true, attributeFilter: ['class'] });
     eventSource.on(eventTypes.GROUP_WRAPPER_STARTED, ({ type }) => {
         isHiddenGeneration = HIDDEN_TYPES.includes(type);
         update();
