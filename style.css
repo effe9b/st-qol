@@ -1029,7 +1029,7 @@ body:has(> #landing_page) #chat * {
     display: flex;
     gap: 10px;
     box-sizing: border-box;
-    height: 54px;
+    height: 96px;
     /* Room for the light around the avatar. None below, where the chat is. */
     padding: 6px 10px 0;
     overflow-x: auto;
@@ -1039,11 +1039,13 @@ body:has(> #landing_page) #chat * {
 
 #group_speakers button {
     flex: none;
-    width: 48px;
-    height: 48px;
+    /* As large as the rectangle avatars of SillyTavern */
+    width: 60px;
+    height: 90px;
     padding: 0;
+    overflow: hidden;
     border: 1px solid var(--SmartThemeBorderColor);
-    border-radius: 50%;
+    border-radius: 10px;
     background: rgb(20, 20, 22);
     cursor: pointer;
     transition: opacity 0.2s;
@@ -1062,7 +1064,6 @@ body:has(> #landing_page) #chat * {
     display: block;
     width: 100%;
     height: 100%;
-    border-radius: 50%;
     object-fit: cover;
 }
 
@@ -1108,10 +1109,10 @@ body.greeting-gallery-backdrop-shown.greeting-gallery-chat-hidden #form_sheld {
 /* In Visual Novel mode on phones, the chat keeps its size and the avatars are over the sprites */
 @media screen and (max-width: 1000px) {
     body.waifuMode #sheld:has(> #group_speakers) {
-        height: calc(40vh + 54px);
-        height: calc(40dvh + 54px);
-        top: calc(60vh - 54px);
-        top: calc(60dvh - 54px);
+        height: calc(40vh + 96px);
+        height: calc(40dvh + 96px);
+        top: calc(60vh - 96px);
+        top: calc(60dvh - 96px);
     }
 }
 

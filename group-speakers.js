@@ -80,7 +80,7 @@ function showWriter() {
 
 /** @param {{ avatar: string, name: string, muted: boolean }} member */
 function createMember({ avatar, name, muted }) {
-    const { t, getThumbnailUrl } = getContext();
+    const { t } = getContext();
     const button = document.createElement('button');
     button.type = 'button';
     button.dataset.avatar = avatar;
@@ -89,7 +89,8 @@ function createMember({ avatar, name, muted }) {
     button.classList.toggle('muted', muted);
     const image = document.createElement('img');
     image.alt = '';
-    image.src = getThumbnailUrl('avatar', avatar);
+    // Thumbnails are too small to be sharp here
+    image.src = `/characters/${encodeURIComponent(avatar)}`;
     button.append(image);
     button.addEventListener('click', () => speak(avatar));
     return button;

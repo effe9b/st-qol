@@ -75,7 +75,7 @@ Tap the middle of the screen to rotate the sprites. Tap near the left or right e
 
 ## Group Speakers
 
-Group chats show the avatars of their members above the chat. Tap one to let that member write the next message, with any reply order. Text in the message input stays there and is not sent.
+Group chats show the avatars of their members above the chat, as large as the rectangle avatars of SillyTavern. Tap one to let that member write the next message, with any reply order. Text in the message input stays there and is not sent.
 
 The avatar of the member who is writing lights up. Muted members are faded, but can be tapped as well.
 
