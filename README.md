@@ -16,11 +16,14 @@ Remove the separate extensions **Greeting Gallery** and **Sprite Set Gallery** f
 
 On phones, replaces the start page with previews. **Recent** shows characters and groups, the last used ones first. **Characters** shows only characters, by name, and your folders. The page opens with the last selected one.
 
-- Select one to start a new chat or to open one of its chats. The most recent chat is at the top.
+- Select one to start a new chat or to open one of its chats. Pinned chats are at the top, then the most recent ones. Pins here and on the start page of SillyTavern do not change each other.
+- **New group chat** starts one with this character. Select the other members and the reply strategy, such as **Manual** or **Natural order**. The members get the order in which they are selected. A group with the same members and reply strategy is used again.
 - A new chat opens the **Greeting Gallery**.
 - Folders are the ones of the character list: tags with **Tags as Folders**. Characters in a closed folder are only shown inside of it. Characters in an open folder are shown outside too. Folders can contain other folders. The search finds characters in all folders.
 - **Characters** has the sorting and the filters of the character list: favorites, groups, folders and tags. Tap once to only show them, again to hide them, and a third time to turn the filter off. Groups are only shown while their filter is on. Filters here and in the character list do not change each other.
 - The house button shows the start page of SillyTavern, with recent chats, links and **Temporary Chat**. **Characters** goes back.
+
+![Menu for a new group chat, with an open folder, and the new group chat](previews/new-group-chat.webp)
 
 ## Greeting Gallery
 

@@ -479,9 +479,10 @@ async function addChatToGroup(avatars, chatId) {
  * The same steps as "Convert to group chat".
  * @param {{ avatar: string, name: string }[]} members
  * @param {string} chatId
+ * @param {object} [options] Other settings of the group
  * @returns {Promise<string>} ID of the group
  */
-async function createGroup(members, chatId) {
+export async function createGroup(members, chatId, options = {}) {
     const { t, groups, getCharacters } = getContext();
     const baseName = t`Group: ${members.map(x => x.name).join(', ')}`;
     let name = baseName;
@@ -493,6 +494,7 @@ async function createGroup(members, chatId) {
         avatar_url: 'img/ai4.png',
         chat_id: chatId,
         chats: [chatId],
+        ...options,
     });
     const { id } = await response.json();
     await getCharacters();
