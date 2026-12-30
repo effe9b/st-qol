@@ -5,6 +5,9 @@ const WELCOME_MESSAGES = 2;
 /** Key of the selected view in the account storage */
 const VIEW_KEY = 'QoLTweaks_LandingPageView';
 const VIEW = { RECENT: 'recent', CHARACTERS: 'characters' };
+/** Key of the filters in the account storage. The character list has its own ones */
+const FILTERS_KEY = 'QoLTweaks_LandingPageFilters';
+const DEFAULT_SORT = 'name:asc';
 
 /**
  * @typedef {object} Entry A character, a group or a folder
@@ -17,6 +20,16 @@ const VIEW = { RECENT: 'recent', CHARACTERS: 'characters' };
  * @property {number} [count] Number of characters in the folder
  * @property {boolean} [isFolded] Only shown by a search, because the character is in a closed folder
  * @property {number} date Time of the last chat
+ */
+/** @typedef {''|'selected'|'excluded'} FilterState */
+/**
+ * @typedef {object} Filters
+ * @property {FilterState} favorites
+ * @property {FilterState} folders
+ * @property {boolean} isGroups Shows groups instead of characters
+ * @property {Record<string, FilterState>} tags
+ * @property {boolean} isTagListOpen
+ * @property {string} sort Field and order of an option of the character list
  */
 /** @typedef {{ file_name: string, message_count: number, last_mes: string|number, preview_message: string }} ChatFile */
 
@@ -33,8 +46,12 @@ let isOpening = false;
 let loadCount = 0;
 /** @type {{ id: string, scrollTop: number }[]} Open folders, with the scroll position of the list they were opened from */
 let folderPath = [];
-/** @type {(a: object, b: object, counts: Map<string, number>) => number} Order of tags, as set by the user */
-let compareFolders = (a, b) => a.name.localeCompare(b.name);
+/** @type {(a: object, b: object, counts?: Map<string, number>) => number} Order of tags, as set by the user */
+let compareTags = (a, b) => a.name.localeCompare(b.name);
+/** @type {Filters} */
+let filters;
+/** Keeps the random order until it is selected again */
+const randomOrder = new Map();
 /** What the list was made from, to only redraw it after changes */
 let listState = '';
 let activated = false;
@@ -53,62 +70,129 @@ function getFolders() {
     return powerUserSettings.bogus_folders ? tags.filter(x => x.folder_type === 'OPEN' || x.folder_type === 'CLOSED') : [];
 }
 
+/** @returns {Filters} */
+function readFilters() {
+    let saved = null;
+    try {
+        saved = JSON.parse(getContext().accountStorage.getItem(FILTERS_KEY));
+    } catch (error) {
+        console.error('[Landing Page]', error);
+    }
+    return { favorites: '', folders: '', isGroups: false, tags: {}, isTagListOpen: false, sort: DEFAULT_SORT, ...saved };
+}
+
+/** @param {Partial<Filters>} changes */
+function setFilters(changes) {
+    Object.assign(filters, changes);
+    getContext().accountStorage.setItem(FILTERS_KEY, JSON.stringify(filters));
+    renderTiles();
+}
+
+/**
+ * Next state after a tap, in the same order as in the character list
+ * @param {FilterState} state
+ * @returns {FilterState}
+ */
+const getNextState = state => state === '' ? 'selected' : state === 'selected' ? 'excluded' : '';
+
+/** @param {{ fav?: boolean|string }} item */
+const isFavorite = item => item.fav === true || item.fav === 'true';
+
+/**
+ * @param {FilterState} state
+ * @param {boolean} value
+ */
+const matchesState = (state, value) => !state || value === (state === 'selected');
+
+/** @returns {{ selected: string[], excluded: string[] }} Tags that are filtered on. Deleted ones are left out */
+function getFilteredTags() {
+    const ids = getContext().tags.map(x => x.id).filter(id => filters.tags[id]);
+    return { selected: ids.filter(id => filters.tags[id] === 'selected'), excluded: ids.filter(id => filters.tags[id] === 'excluded') };
+}
+
+/**
+ * Sorts like the character list. The same values are by name.
+ * @param {object[]} items Characters or groups
+ */
+function sortItems(items) {
+    const { timestampToMoment } = getContext();
+    const [field, order] = filters.sort.split(':');
+    const byName = (a, b) => a.name.localeCompare(b.name);
+    if (field === 'name' && order !== 'random') return items.sort((a, b) => order === 'desc' ? byName(b, a) : byName(a, b));
+    const getValue = item => {
+        if (order === 'random') {
+            const key = item.avatar ?? item.id;
+            if (!randomOrder.has(key)) randomOrder.set(key, Math.random());
+            return randomOrder.get(key);
+        }
+        if (field === 'fav') return Number(isFavorite(item));
+        if (field === 'create_date') return timestampToMoment(item.create_date).valueOf() || 0;
+        return Number(item[field]) || 0;
+    };
+    const values = new Map(items.map(x => [x, getValue(x)]));
+    return items.sort((a, b) => (values.get(a) - values.get(b)) * (order === 'desc' ? -1 : 1) || byName(a, b));
+}
+
+/** @returns {Entry} */
+function createCharacterEntry({ avatar, name }, date = 0) {
+    return { key: avatar, name, avatars: [avatar], avatar, date };
+}
+
+/** @returns {Entry} */
+function createGroupEntry({ id, name, members }, date = 0) {
+    const { characters } = getContext();
+    const avatars = members.filter(avatar => characters.some(x => x.avatar === avatar)).slice(0, 4);
+    return { key: `group:${id}`, name, avatars, groupId: id, date };
+}
+
 /**
  * Lists the open folder like the character list of the core: characters in a closed folder are only shown inside of it,
- * and characters in an open folder are shown outside too.
- * @returns {Entry[]} Folders, then characters by name
+ * and characters in an open folder are shown outside too. Groups are only shown by their filter.
+ * @returns {Entry[]} Folders, then characters or groups
  */
 function getFolderEntries() {
-    const { characters, tagMap } = getContext();
-    const folders = getFolders();
-    const path = folderPath.map(x => x.id);
-    const isIn = (character, id) => Boolean(tagMap[character.avatar]?.includes(id));
-    const inside = characters.filter(x => path.every(id => isIn(x, id))).sort((a, b) => a.name.localeCompare(b.name));
-    const others = folders.filter(x => !path.includes(x.id));
-    const closed = others.filter(x => x.folder_type === 'CLOSED');
+    const { characters, groups, tagMap } = getContext();
+    const { selected: selectedTags, excluded: excludedTags } = getFilteredTags();
+    const getKey = item => filters.isGroups ? item.id : item.avatar;
+    const createEntry = item => filters.isGroups ? createGroupEntry(item) : createCharacterEntry(item);
+    const isIn = (item, id) => Boolean(tagMap[getKey(item)]?.includes(id));
+    // A folder that is selected as a tag is open as well
+    const openIds = [...folderPath.map(x => x.id), ...selectedTags];
+    const inside = sortItems((filters.isGroups ? groups : characters).filter(x =>
+        openIds.every(id => isIn(x, id)) && !excludedTags.some(id => isIn(x, id)) && matchesState(filters.favorites, isFavorite(x))));
 
-    const isClosedAway = character => closed.some(x => isIn(character, x.id));
+    const others = getFolders().filter(x => !openIds.includes(x.id) && !excludedTags.includes(x.id));
+    const closed = others.filter(x => x.folder_type === 'CLOSED');
+    const isClosedAway = item => closed.some(x => isIn(item, x.id));
     const members = new Map(others.map(x => [
         x.id,
-        inside.filter(character => isIn(character, x.id) && (x.folder_type === 'CLOSED' || !isClosedAway(character))),
+        inside.filter(item => isIn(item, x.id) && (x.folder_type === 'CLOSED' || !isClosedAway(item))),
     ]));
     const counts = new Map([...members].map(([id, list]) => [id, list.length]));
-    const folderEntries = others
+    const folderEntries = filters.folders === 'excluded' ? [] : others
         // Inside a folder, an open one with the same characters would change nothing
-        .filter(x => counts.get(x.id) && !(path.length && x.folder_type === 'OPEN' && counts.get(x.id) === inside.length))
-        .sort((a, b) => compareFolders(a, b, counts))
+        .filter(x => counts.get(x.id) && !(openIds.length && x.folder_type === 'OPEN' && counts.get(x.id) === inside.length))
+        .sort((a, b) => compareTags(a, b, counts))
         .map(x => ({
             key: `folder:${x.id}`,
             name: x.name,
-            avatars: members.get(x.id).slice(0, 4).map(character => character.avatar),
+            avatars: members.get(x.id).flatMap(item => createEntry(item).avatars[0] ?? []).slice(0, 4),
             folderId: x.id,
             count: counts.get(x.id),
             date: 0,
         }));
-    const characterEntries = inside.map(x => ({
-        key: x.avatar,
-        name: x.name,
-        avatars: [x.avatar],
-        avatar: x.avatar,
-        isFolded: isClosedAway(x),
-        date: 0,
-    }));
-    return [...folderEntries, ...characterEntries];
+    // Without any folder to show, the characters are shown, like in the character list
+    if (filters.folders === 'selected' && folderEntries.length) return folderEntries;
+    return [...folderEntries, ...inside.map(x => ({ ...createEntry(x), isFolded: isClosedAway(x) }))];
 }
 
 /** @returns {Entry[]} The open folder, or characters and groups with the last used ones first */
 function getEntries() {
-    const { characters, groups } = getContext();
     if (getView() === VIEW.CHARACTERS) return getFolderEntries();
+    const { characters, groups } = getContext();
     return [
-        ...characters.map(x => ({ key: x.avatar, name: x.name, avatars: [x.avatar], avatar: x.avatar, date: Number(x.date_last_chat) || 0 })),
-        ...groups.map(x => ({
-            key: `group:${x.id}`,
-            name: x.name,
-            avatars: x.members.filter(avatar => characters.some(y => y.avatar === avatar)).slice(0, 4),
-            groupId: x.id,
-            date: Number(x.date_last_chat) || 0,
-        })),
+        ...characters.map(x => createCharacterEntry(x, Number(x.date_last_chat) || 0)),
+        ...groups.map(x => createGroupEntry(x, Number(x.date_last_chat) || 0)),
     ].sort((a, b) => b.date - a.date || a.name.localeCompare(b.name));
 }
 
@@ -330,7 +414,9 @@ function createListView() {
     const view = createElement('div', 'landing-page-list');
     const folder = createElement('div', 'landing-page-header landing-page-folder');
     folder.append(createIconButton('fa-arrow-left', t`Back`, closeFolder), createElement('h3', ''));
-    view.append(header, createViewButtons(), folder, search, grid);
+    const searchRow = createElement('div', 'landing-page-search');
+    searchRow.append(search, createSortSelect());
+    view.append(header, createViewButtons(), folder, searchRow, createFilterButtons(), createElement('div', 'landing-page-tags'), grid);
     return view;
 }
 
@@ -352,6 +438,90 @@ function createViewButtons() {
     showSelected();
     container.append(...buttons.map(x => x.button));
     return container;
+}
+
+/** The options of the character list, which are translated already */
+function createSortSelect() {
+    const select = document.createElement('select');
+    select.className = 'text_pole';
+    select.title = getContext().t`Characters sorting order`;
+    for (const { dataset, textContent, hidden } of document.querySelectorAll('#character_sort_order option')) {
+        if (!hidden) select.add(new Option(textContent, `${dataset.field}:${dataset.order}`));
+    }
+    select.value = filters.sort;
+    select.addEventListener('change', () => {
+        randomOrder.clear();
+        setFilters({ sort: select.value });
+        page.querySelector('.landing-page-grid').scrollTop = 0;
+    });
+    return select;
+}
+
+/** The buttons of the character list */
+function createFilterButtons() {
+    const { t } = getContext();
+    const container = createElement('div', 'landing-page-filters');
+    const add = (name, icon, title, onClick) => {
+        const button = createIconButton(icon, title, onClick);
+        button.dataset.filter = name;
+        container.append(button);
+    };
+    add('favorites', 'fa-star', t`Show only favorites`, () => setFilters({ favorites: getNextState(filters.favorites) }));
+    add('groups', 'fa-users', t`Show only groups`, () => setFilters({ isGroups: !filters.isGroups }));
+    add('folders', 'fa-folder-plus', t`Show only folders`, () => setFilters({ folders: getNextState(filters.folders) }));
+    add('manage', 'fa-gear', t`Manage tags`, () => document.querySelector('#rm_characters_block .rm_tag_filter .manageTags')?.dispatchEvent(new MouseEvent('click')));
+    add('tags', 'fa-tags', t`Show Tag List`, () => setFilters({ isTagListOpen: !filters.isTagListOpen }));
+    add('clear', 'fa-filter-circle-xmark', t`Clear all filters`, () => {
+        page.querySelector('input').value = '';
+        setFilters({ favorites: '', folders: '', isGroups: false, tags: {} });
+    });
+    return container;
+}
+
+/**
+ * @param {HTMLElement} button
+ * @param {FilterState} state
+ */
+function showFilterState(button, state) {
+    button.classList.toggle('selected', state === 'selected');
+    button.classList.toggle('excluded', state === 'excluded');
+    button.setAttribute('aria-pressed', state === 'excluded' ? 'mixed' : String(state === 'selected'));
+}
+
+/** Shows the state of the filters, and the tags that characters or groups have. */
+function renderFilters() {
+    const { tags, tagMap, characters, groups } = getContext();
+    const isShown = getView() === VIEW.CHARACTERS;
+    const { selected: selectedTags, excluded: excludedTags } = getFilteredTags();
+    const isTagFiltered = selectedTags.length + excludedTags.length > 0;
+    page.querySelector('.landing-page-search select').hidden = !isShown;
+    page.querySelector('.landing-page-filters').hidden = !isShown;
+    const getButton = name => page.querySelector(`[data-filter='${name}']`);
+    showFilterState(getButton('favorites'), filters.favorites);
+    showFilterState(getButton('groups'), filters.isGroups ? 'selected' : '');
+    showFilterState(getButton('folders'), filters.folders);
+    getButton('folders').hidden = !getContext().powerUserSettings.bogus_folders;
+    showFilterState(getButton('tags'), filters.isTagListOpen ? 'selected' : '');
+    getButton('tags').classList.toggle('indicator', isTagFiltered);
+    getButton('clear').disabled = !(isTagFiltered || filters.favorites || filters.isGroups || filters.folders);
+
+    const list = page.querySelector('.landing-page-tags');
+    const usedIds = new Set([...characters.map(x => x.avatar), ...groups.map(x => x.id)].flatMap(key => tagMap[key] ?? []));
+    const usedTags = tags.filter(x => usedIds.has(x.id)).sort((a, b) => compareTags(a, b));
+    list.hidden = !isShown || !filters.isTagListOpen || !usedTags.length;
+    // Only after changes, to keep the scroll position and the focus
+    const state = JSON.stringify(usedTags.map(({ id, name, color, color2 }) => [id, name, color, color2]));
+    if (list.dataset.state !== state) {
+        list.dataset.state = state;
+        list.replaceChildren(...usedTags.map(({ id, name, color, color2 }) => {
+            const button = createButton('', () => setFilters({ tags: { ...filters.tags, [id]: getNextState(filters.tags[id] ?? '') } }), name);
+            button.dataset.tag = id;
+            button.style.backgroundColor = color ?? '';
+            button.style.color = color2 ?? '';
+            return button;
+        }));
+    }
+    for (const button of list.children) showFilterState(button, filters.tags[button.dataset.tag] ?? '');
 }
 
 /** @param {string} id */
@@ -391,6 +561,7 @@ function renderFolderBar() {
 
 function renderTiles() {
     renderFolderBar();
+    renderFilters();
     const entries = getEntries();
     const state = JSON.stringify([folderPath.map(x => x.id), entries]);
     const grid = page.querySelector('.landing-page-grid');
@@ -504,7 +675,8 @@ export function initLandingPage() {
     // On computers, the start page of SillyTavern stays
     if (activated || !isMobile()) return;
     activated = true;
-    import('/scripts/tags.js').then(x => compareFolders = x.compareTagsForSort ?? compareFolders);
+    filters = readFilters();
+    import('/scripts/tags.js').then(x => compareTags = x.compareTagsForSort ?? compareTags);
 
     eventSource.on(eventTypes.APP_READY, () => {
         new MutationObserver(update).observe(document.getElementById('chat'), { childList: true });

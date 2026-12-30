@@ -681,7 +681,9 @@ body:has(> #landing_page) #chat * {
 /* Keeps text readable on any background */
 .landing-page-header,
 .landing-page-views button,
-.landing-page-list > .text_pole,
+.landing-page-search .text_pole,
+.landing-page-filters,
+.landing-page-tags,
 .landing-page-new,
 .landing-page-details > h4,
 .landing-page-grid > p,
@@ -766,10 +768,6 @@ body:has(> #landing_page) #chat * {
     padding-left: 0;
 }
 
-.landing-page-folder[hidden] {
-    display: none;
-}
-
 .landing-page-views {
     flex: none;
     display: flex;
@@ -792,10 +790,127 @@ body:has(> #landing_page) #chat * {
     box-shadow: inset 0 0 0 100px var(--white20a);
 }
 
-.landing-page-list > .text_pole {
+.landing-page-search {
     flex: none;
-    min-height: 42px;
-    margin: 0 0 10px;
+    display: flex;
+    gap: 8px;
+    margin-bottom: 10px;
+}
+
+.landing-page-search .text_pole {
+    flex: 1;
+    min-width: 0;
+    min-height: 44px;
+    margin: 0;
+}
+
+.landing-page-search select.text_pole {
+    flex: 0 1 130px;
+}
+
+.landing-page-filters {
+    flex: none;
+    display: flex;
+    justify-content: space-around;
+    margin-bottom: 10px;
+    border-radius: 12px;
+}
+
+.landing-page-filters button {
+    position: relative;
+    flex: 1;
+    max-width: 64px;
+    height: 44px;
+    border-radius: 12px;
+    opacity: 0.6;
+}
+
+.landing-page-filters .selected,
+.landing-page-filters .excluded,
+.landing-page-filters .indicator {
+    opacity: 1;
+}
+
+.landing-page-filters .selected {
+    color: var(--SmartThemeQuoteColor);
+}
+
+.landing-page-filters .excluded {
+    color: rgb(255, 90, 90);
+}
+
+.landing-page-filters button:disabled {
+    opacity: 0.25;
+}
+
+/* A line through the icon */
+.landing-page-filters .excluded::after {
+    content: '';
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    width: 28px;
+    height: 2px;
+    background: currentcolor;
+    rotate: -45deg;
+    translate: -50% -50%;
+}
+
+/* Tags are filtered on, also while their list is closed */
+.landing-page-filters .indicator::after {
+    content: '';
+    position: absolute;
+    top: 9px;
+    left: calc(50% + 11px);
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background: var(--SmartThemeQuoteColor);
+}
+
+.landing-page-tags {
+    flex: none;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    max-height: 25vh;
+    max-height: 25dvh;
+    margin-bottom: 10px;
+    padding: 10px;
+    border-radius: 12px;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+}
+
+.landing-page-tags button {
+    max-width: 100%;
+    min-height: 36px;
+    padding: 4px 12px;
+    overflow: hidden;
+    border: 2px solid transparent;
+    border-radius: 10px;
+    color: inherit;
+    background: var(--white20a);
+    font: inherit;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    opacity: 0.7;
+    cursor: pointer;
+}
+
+.landing-page-tags .selected {
+    border-color: var(--SmartThemeQuoteColor);
+    opacity: 1;
+}
+
+.landing-page-tags .excluded {
+    border-color: rgb(255, 90, 90);
+    text-decoration: line-through;
+    opacity: 1;
+}
+
+.landing-page-list [hidden] {
+    display: none;
 }
 
 .landing-page-grid {
@@ -826,10 +941,6 @@ body:has(> #landing_page) #chat * {
     /* Many characters: only what is on the screen is drawn */
     content-visibility: auto;
     contain-intrinsic-size: auto 280px;
-}
-
-.landing-page-tile[hidden] {
-    display: none;
 }
 
 /* 2:3 panels */
@@ -1016,6 +1127,7 @@ body:has(> #landing_page) #chat * {
 .landing-page-tile:focus-visible,
 .landing-page-icon:focus-visible,
 .landing-page-views button:focus-visible,
+.landing-page-tags button:focus-visible,
 .landing-page-new:focus-visible,
 .landing-page-chat:focus-visible {
     outline: 2px solid var(--SmartThemeQuoteColor);

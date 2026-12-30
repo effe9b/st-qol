@@ -19,6 +19,7 @@ On phones, replaces the start page with previews. **Recent** shows characters an
 - Select one to start a new chat or to open one of its chats. The most recent chat is at the top.
 - A new chat opens the **Greeting Gallery**.
 - Folders are the ones of the character list: tags with **Tags as Folders**. Characters in a closed folder are only shown inside of it. Characters in an open folder are shown outside too. Folders can contain other folders. The search finds characters in all folders.
+- **Characters** has the sorting and the filters of the character list: favorites, groups, folders and tags. Tap once to only show them, again to hide them, and a third time to turn the filter off. Groups are only shown while their filter is on. Filters here and in the character list do not change each other.
 - The house button shows the start page of SillyTavern, with recent chats, links and **Temporary Chat**. **Characters** goes back.
 
 ## Greeting Gallery
