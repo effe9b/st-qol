@@ -87,6 +87,32 @@ Group chats show the avatars of their members above the chat, as large as the re
 
 The avatar of the member who is writing lights up. Muted members are faded, but can be tapped as well.
 
+## Message Menu
+
+![Menus of a message, the chat bar and the top bar](previews/menus.webp)
+
+On phones, hold a message to open its actions as large buttons: edit, copy, delete, branch and all others. The **…** button of a message opens the same menu. To select text, use **Select text** first, then hold the text.
+
+## Chat Bar and Top Bar
+
+On phones, both bars only show a few buttons. The others are in the menus **+** beside the message input and **☰** at the top.
+
+Tap the pin in a menu to select which buttons are always visible. At first, these are only the ones for API connections, backgrounds, extensions and characters.
+
+## Sprite Rules
+
+![List of rules, and one rule](previews/sprite-rules.webp)
+
+Selects the expression by what happens in the chat, instead of only by emotion. Open **Sprite Rules** in the wand menu and turn on **Use sprite rules**. This replaces the **LLM Prompt** of Character Expressions. Your own prompt is restored when you turn it off.
+
+- **If** describes what has to happen, such as `{{user}} pats the character's head`. **Show** is the expression for it. Rules higher in the list take priority.
+- **Only after** needs another expression first. **Until then, show** is used before that. Example: show `head` only after `pat`, and until then `pat`.
+- Each character has its own memory. Swiped and deleted messages do not count.
+- A new scene resets the memory: a line with only `***` or `---` in a message, or the **New scene** button.
+- New expressions such as `pat` have to be added under **Custom Expressions** first, with a sprite. With **Filter expressions for available sprites**, rules without a sprite are left out.
+- Requires **Main API** or **WebLLM** as the Classifier API. Custom expressions do not work with llama.cpp and TabbyAPI in Text Completion.
+- The file buttons import and export the rules.
+
 ## Edge Space
 
 On phones, the icons in the top bar and beside the message input keep a distance from rounded or curved screen edges. To change it, add this to **User Settings > Custom CSS**, with `0px` for none:
@@ -97,4 +123,4 @@ On phones, the icons in the top bar and beside the message input keep a distance
 
 ## Files
 
-`index.js` starts the tweaks. Each tweak has its own file: `greeting-gallery.js`, `sprite-set-gallery.js`, `group-sprites.js`, `sprite-view.js`, `sprite-swipe.js`, `landing-page.js` and `group-speakers.js`.
+`index.js` starts the tweaks. Each tweak has its own file: `greeting-gallery.js`, `sprite-set-gallery.js`, `group-sprites.js`, `sprite-view.js`, `sprite-swipe.js`, `landing-page.js`, `group-speakers.js`, `sprite-rules.js`, `message-menu.js`, `message-bar.js` and `top-bar.js`. `sheet.js` has the menus that they share.

@@ -1369,13 +1369,368 @@ body.greeting-gallery-backdrop-shown.greeting-gallery-chat-hidden #form_sheld {
         padding-right: max(var(--qol-edge-space, 14px), env(safe-area-inset-right));
     }
 
-    /* Nine icons of 1.25em each: smaller on narrow screens, to fit in the remaining space */
-    #top-settings-holder .drawer-icon {
-        font-size: min(var(--topBarIconSize), (100vw - 2 * var(--qol-edge-space, 14px)) / 11.5);
+    /* Nine icons of 1.25em each and the menu: smaller on narrow screens, to fit in the remaining space */
+    #top-settings-holder .drawer-icon,
+    #qol_top_menu {
+        font-size: min(var(--topBarIconSize), (100vw - 2 * var(--qol-edge-space, 14px)) / 12.8);
     }
 
     #send_form {
         box-sizing: border-box;
         padding: 0 var(--qol-edge-space, 14px) calc(var(--qol-edge-space, 14px) / 2);
     }
+}
+
+/* Menus at the bottom of the screen, and pages */
+
+.qol-sheet {
+    box-sizing: border-box;
+    width: 100%;
+    max-width: 600px;
+    max-height: 85vh;
+    max-height: 85dvh;
+    margin: auto auto 0;
+    padding: 0 12px max(14px, env(safe-area-inset-bottom));
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    border: 1px solid var(--SmartThemeBorderColor);
+    border-bottom: 0;
+    border-radius: 18px 18px 0 0;
+    color: var(--SmartThemeBodyColor);
+    background: linear-gradient(var(--SmartThemeBlurTintColor), var(--SmartThemeBlurTintColor)), rgb(20, 20, 22);
+    outline: none;
+}
+
+.qol-sheet::backdrop {
+    background: rgba(0, 0, 0, 0.5);
+}
+
+.qol-sheet-page {
+    height: 100vh;
+    height: 100dvh;
+    max-height: none;
+    padding-top: env(safe-area-inset-top);
+    border: 0;
+    border-radius: 0;
+}
+
+.qol-sheet-header {
+    position: sticky;
+    top: 0;
+    display: flex;
+    align-items: center;
+    min-height: 52px;
+    background: inherit;
+    z-index: 1;
+}
+
+.qol-sheet > .qol-sheet-header,
+.sprite-rules > .qol-sheet-header {
+    margin: 0 -12px 6px;
+    padding: 0 6px 0 16px;
+    background: rgb(20, 20, 22);
+}
+
+.qol-sheet-header > h3 {
+    flex: 1;
+    min-width: 0;
+    margin: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.qol-icon {
+    flex: none;
+    width: 46px;
+    height: 46px;
+    border: 0;
+    border-radius: 10px;
+    color: inherit;
+    background: none;
+    font-size: 19px;
+    cursor: pointer;
+}
+
+.qol-icon.active {
+    color: var(--SmartThemeQuoteColor);
+}
+
+.qol-icon:disabled {
+    opacity: 0.3;
+}
+
+.qol-sheet-items {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+}
+
+.qol-sheet-item {
+    position: relative;
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    box-sizing: border-box;
+    min-height: 56px;
+    padding: 6px 12px;
+    border: 1px solid var(--SmartThemeBorderColor);
+    border-radius: 12px;
+    color: inherit;
+    background: var(--black30a);
+    font: inherit;
+    line-height: 1.25;
+    text-align: left;
+    overflow-wrap: anywhere;
+    cursor: pointer;
+}
+
+.qol-sheet-item > i:first-child {
+    flex: none;
+    width: 24px;
+    /* Icons of the bars have their own colors and sizes */
+    font-size: 19px;
+    text-align: center;
+}
+
+.qol-sheet-item.danger {
+    color: rgb(255, 110, 110);
+}
+
+.qol-sheet-item[aria-pressed='true'] {
+    border-color: var(--SmartThemeQuoteColor);
+    box-shadow: inset 0 0 0 1px var(--SmartThemeQuoteColor);
+}
+
+.qol-sheet-pin {
+    margin-left: auto;
+    opacity: 0.25;
+}
+
+.qol-sheet-item[aria-pressed='true'] .qol-sheet-pin {
+    color: var(--SmartThemeQuoteColor);
+    opacity: 1;
+}
+
+.qol-icon:focus-visible,
+.qol-sheet-item:focus-visible,
+.sprite-rule:focus-visible {
+    outline: 2px solid var(--SmartThemeQuoteColor);
+    outline-offset: -2px;
+}
+
+/* Message Menu */
+
+/* Holding opens the menu. Text can be selected after its button was used. */
+body.qol-message-menu #chat .mes:not(.qol-select-text) :is(.ch_name, .mes_text, .mes_reasoning) {
+    -webkit-user-select: none;
+    user-select: none;
+    -webkit-touch-callout: none;
+}
+
+body.qol-message-menu #chat .mes :is(textarea, input) {
+    -webkit-user-select: text;
+    user-select: text;
+}
+
+body.qol-message-menu #chat .qol-select-text .mes_text {
+    border-radius: 6px;
+    outline: 1px dashed var(--SmartThemeQuoteColor);
+    outline-offset: 3px;
+}
+
+/* Chat Bar */
+
+body.qol-message-bar #leftSendForm {
+    position: relative;
+}
+
+body.qol-message-bar :is(#leftSendForm, #rightSendForm) {
+    flex-wrap: nowrap;
+    align-items: flex-end;
+    width: auto;
+}
+
+/* The menus of these buttons open at their place, so they stay in the page */
+body.qol-message-bar #send_form .qol-bar-hidden {
+    position: absolute;
+    bottom: 0;
+    opacity: 0;
+    pointer-events: none;
+}
+
+body.qol-message-bar #leftSendForm .qol-bar-hidden {
+    left: 0;
+}
+
+body.qol-message-bar #rightSendForm .qol-bar-hidden {
+    right: 0;
+}
+
+/* The only way back to the chat */
+body.sprite-view-active #send_form [data-action-id="qol-tweaks:sprite-view"].qol-bar-hidden {
+    opacity: 1;
+    pointer-events: auto;
+}
+
+/* Top Bar */
+
+#qol_top_menu {
+    flex: 1;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 0;
+    font-size: var(--topBarIconSize);
+    cursor: pointer;
+    opacity: 0.7;
+}
+
+body.qol-top-bar #top-settings-holder > .drawer {
+    flex: 1;
+    width: auto;
+    min-width: 0;
+}
+
+/* The whole width of its place can be tapped */
+body.qol-top-bar #top-settings-holder > .drawer > .drawer-toggle {
+    width: 100%;
+    height: 100%;
+}
+
+body.qol-top-bar #top-settings-holder > .drawer > .drawer-toggle > .drawer-icon {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    box-sizing: border-box;
+    width: 100%;
+    height: 100%;
+    padding: 0;
+}
+
+/* The drawer has the menu inside, so only its button is hidden. While the menu is open, the button is there to close it. */
+body.qol-top-bar #top-settings-holder > .qol-drawer-hidden:not(:has(> .openDrawer)) {
+    flex: none;
+    width: 0;
+}
+
+body.qol-top-bar #top-settings-holder > .qol-drawer-hidden:not(:has(> .openDrawer)) > .drawer-toggle {
+    display: none;
+}
+
+/* Sprite Rules */
+
+.sprite-rules {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    padding-bottom: 20px;
+}
+
+.sprite-rules small {
+    opacity: 0.8;
+}
+
+.sprite-rules-toggle {
+    min-height: 40px;
+    font-size: 1.1em;
+}
+
+.sprite-rules-notice {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 8px 12px;
+    border: 1px solid var(--SmartThemeQuoteColor);
+    border-radius: 12px;
+}
+
+.sprite-rules-notice > span {
+    flex: 1;
+}
+
+.sprite-rules-notice > .menu_button {
+    flex: none;
+    width: auto;
+    white-space: nowrap;
+    min-height: 40px;
+}
+
+.sprite-rules-list {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+}
+
+.sprite-rule {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 8px 8px 8px 12px;
+    border: 1px solid var(--SmartThemeBorderColor);
+    border-radius: 12px;
+    color: inherit;
+    background: var(--black30a);
+    font: inherit;
+    text-align: left;
+    cursor: pointer;
+}
+
+.sprite-rule-text {
+    flex: 1;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    overflow-wrap: anywhere;
+}
+
+.sprite-rule-sprites {
+    flex: none;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+}
+
+.sprite-rule-sprite {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 2px;
+    width: 58px;
+}
+
+.sprite-rule-sprite img {
+    width: 50px;
+    height: 64px;
+    border-radius: 8px;
+    object-fit: cover;
+    object-position: top;
+}
+
+.sprite-rule-sprite > i {
+    font-size: 22px;
+    line-height: 64px;
+    opacity: 0.4;
+}
+
+.sprite-rule-sprite small {
+    max-width: 100%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.sprite-rule-field {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+}
+
+.sprite-rule-field .text_pole {
+    width: 100%;
+    min-height: 46px;
+    margin: 0;
+    font-size: max(16px, var(--mainFontSize));
 }

@@ -2,12 +2,19 @@ import { initGreetingGallery } from './greeting-gallery.js';
 import { initGroupSpeakers } from './group-speakers.js';
 import { initGroupSprites } from './group-sprites.js';
 import { initLandingPage } from './landing-page.js';
+import { initMessageBar } from './message-bar.js';
+import { initMessageMenu } from './message-menu.js';
+import { initSpriteRules } from './sprite-rules.js';
 import { cleanSpriteSetGallery, initSpriteSetGallery } from './sprite-set-gallery.js';
 import { initSpriteSwipe } from './sprite-swipe.js';
 import { initSpriteView } from './sprite-view.js';
+import { initTopBar } from './top-bar.js';
 
 /** One entry for each tweak. An error in one does not stop the others. */
-const TWEAKS = [initGreetingGallery, initSpriteSetGallery, initSpriteView, initGroupSprites, initLandingPage, initGroupSpeakers, initSpriteSwipe];
+const TWEAKS = [
+    initGreetingGallery, initSpriteSetGallery, initSpriteView, initGroupSprites, initLandingPage, initGroupSpeakers, initSpriteSwipe,
+    initSpriteRules, initMessageMenu, initMessageBar, initTopBar,
+];
 
 export function onActivate() {
     for (const init of TWEAKS) {
