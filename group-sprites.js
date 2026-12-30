@@ -15,7 +15,7 @@ const SIDE_ZONE = 0.25;
 /** The sprite change of Character Expressions takes less than this, in milliseconds */
 const MAX_FADE_TIME = 1000;
 /** Taps on these are not for the sprites */
-const TAP_IGNORED = '#top-bar, #top-settings-holder, .drawer-content, #sheldheader, #chat, #form_sheld, #sprite_set_panel, #greeting_gallery, #toast-container, .zoomed_avatar, dialog, .popup, button, a, input, textarea, select';
+const TAP_IGNORED = '#top-bar, #top-settings-holder, .drawer-content, #sheldheader, #chat, #form_sheld, #sprite_set_panel, #greeting_gallery, #landing_page, #toast-container, .zoomed_avatar, dialog, .popup, button, a, input, textarea, select';
 /** A tap beside an open menu closes it */
 const MENUS = '.drawer-content.openDrawer, #options, #extensionsMenu, dialog[open]';
 
@@ -31,8 +31,8 @@ let activated = false;
 let kept = [];
 /** @type {{ x: number, y: number }|null} */
 let tapStart = null;
-/** Taps are handled one after another, because a new sprite is ignored while the last one fades in */
-let tapQueue = Promise.resolve();
+/** Taps and swipes are handled one after another, because a new sprite is ignored while the last one fades in */
+let changeQueue = Promise.resolve();
 /** @type {Map<string, DOMRect>} Visible part of each image, from 0 to 1 */
 const visibleParts = new Map();
 
@@ -219,12 +219,30 @@ function findVisiblePart(image) {
 
 /* Tapping */
 
-/** @returns {boolean} Whether the event is on the sprites, and not on a menu or the chat */
+/**
+ * Changes the sprite after the changes before, when the last sprite has faded in.
+ * @param {() => Promise<void>} change
+ */
+export function queueChange(change) {
+    const isFading = () => document.querySelector('#expression-holder .expression-animating');
+    changeQueue = changeQueue.then(async () => {
+        for (const start = Date.now(); isFading() && Date.now() - start < MAX_FADE_TIME;) {
+            await new Promise(resolve => setTimeout(resolve, 50));
+        }
+        await change();
+    }).catch(error => console.error('[Group Sprites]', error));
+}
+
+/** @returns {boolean} Whether a touch there is for the sprites, and not for a menu or the chat */
+export function isFreeArea(target) {
+    return target instanceof Element && !target.closest(TAP_IGNORED)
+        && ![...document.querySelectorAll(MENUS)].some(x => getComputedStyle(x).display !== 'none');
+}
+
+/** @returns {boolean} Whether the event is on the sprites */
 function isOnScene({ target, isPrimary }) {
     return isPrimary && placed.some(Boolean) && Boolean(getGroup())
-        && target instanceof Element && !target.closest(TAP_IGNORED)
-        && !document.body.matches('.sprite-view-active, .greeting-gallery-backdrop-shown')
-        && ![...document.querySelectorAll(MENUS)].some(x => getComputedStyle(x).display !== 'none');
+        && !document.body.matches('.sprite-view-active, .greeting-gallery-backdrop-shown') && isFreeArea(target);
 }
 
 function onPointerDown(event) {
@@ -238,7 +256,7 @@ function onPointerUp({ clientX, clientY }) {
 
     const position = clientX / document.documentElement.clientWidth;
     const side = position < SIDE_ZONE ? 0 : position >= 1 - SIDE_ZONE ? 1 : null;
-    tapQueue = tapQueue.then(() => changeActive(side)).catch(error => console.error('[Group Sprites]', error));
+    queueChange(() => changeActive(side));
 }
 
 /**
@@ -250,11 +268,6 @@ async function changeActive(side) {
     const next = placed[side] ?? right ?? left;
     const active = front || findSpeaker()?.avatarFile;
     if (!next || !active) return;
-
-    const isFading = () => document.querySelector('#expression-holder .expression-animating');
-    for (const start = Date.now(); isFading() && Date.now() - start < MAX_FADE_TIME;) {
-        await new Promise(resolve => setTimeout(resolve, 50));
-    }
 
     const { sendExpressionCall } = await import('/scripts/extensions/expressions/index.js');
     kept = [active, left?.avatar, right?.avatar].filter(Boolean);

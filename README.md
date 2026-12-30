@@ -69,6 +69,10 @@ An expression with a single image is shown right away. Images are shown when the
 
 The portrait button beside the message input hides the chat and shows the current sprite on the whole screen below the top bar. On upright screens, the sprite is enlarged to fill it, and cropped where it does not fit. Select it again to return to the chat. The sprite follows expression changes.
 
+## Sprite Swipe
+
+Swipe right over the sprite to show the next image of the same expression, such as `sadness-1` after `sadness`. Swipe left for the previous one. This also works in the **Sprite View**. In group chats, swipe over the active sprite.
+
 ## Group Sprites
 
 ![Sprites of three members, rotated by a tap, and a member who is writing](previews/group-chats.webp)
@@ -93,4 +97,4 @@ On phones, the icons in the top bar and beside the message input keep a distance
 
 ## Files
 
-`index.js` starts the tweaks. Each tweak has its own file: `greeting-gallery.js`, `sprite-set-gallery.js`, `group-sprites.js`, `sprite-view.js`, `landing-page.js` and `group-speakers.js`.
+`index.js` starts the tweaks. Each tweak has its own file: `greeting-gallery.js`, `sprite-set-gallery.js`, `group-sprites.js`, `sprite-view.js`, `sprite-swipe.js`, `landing-page.js` and `group-speakers.js`.
