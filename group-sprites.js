@@ -64,7 +64,7 @@ function getOthers(group) {
     const members = getMembers(group);
     const active = front || findSpeaker()?.avatarFile;
     const spoken = getContext().chat
-        .filter(x => !x.is_user && !x.is_system)
+        .filter(x => !x.is_user)
         .map(message => members.find(({ avatarFile }) => message.original_avatar === avatarFile
             || message.force_avatar?.includes(encodeURIComponent(avatarFile))))
         .filter(Boolean)

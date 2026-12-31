@@ -1519,6 +1519,68 @@ body.greeting-gallery-backdrop-shown.greeting-gallery-chat-hidden #form_sheld {
     outline-offset: -2px;
 }
 
+/* Hide Messages */
+
+.hide-messages-number {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    margin: 4px;
+}
+
+.hide-messages-number > .text_pole {
+    width: 90px;
+    min-height: 40px;
+    margin: 0;
+    font-size: max(16px, var(--mainFontSize));
+    text-align: center;
+}
+
+.hide-messages > input[type='range'] {
+    width: calc(100% - 8px);
+    margin: 12px 4px;
+}
+
+.hide-messages > small {
+    display: block;
+    margin: 8px 4px;
+    opacity: 0.8;
+}
+
+.qol-sheet-item:disabled {
+    opacity: 0.4;
+}
+
+/* Summaries */
+
+.hide-messages-auto {
+    min-height: 44px;
+    margin: 0 4px;
+}
+
+.summary-card > i {
+    flex: none;
+    margin-left: auto;
+    opacity: 0.5;
+}
+
+.summary-card.unused {
+    opacity: 0.6;
+}
+
+.summary-card .summary-preview {
+    display: -webkit-box;
+    overflow: hidden;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 3;
+}
+
+.summaries .sprite-rule-field textarea.text_pole {
+    min-height: 45vh;
+    resize: vertical;
+}
+
 /* Message Menu */
 
 /* Holding opens the menu. Text can be selected after its button was used. */

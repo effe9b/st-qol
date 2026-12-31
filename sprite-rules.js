@@ -109,7 +109,8 @@ function getSeen(message) {
     for (let i = chat.indexOf(message) - 1; i >= 0; i--) {
         const { extra, mes, name } = chat[i];
         if (extra?.[MODULE_NAME]?.endsScene) break;
-        if (isFromCharacter(chat[i]) && name === message.name && extra?.[MODULE_NAME]?.label) seen.add(extra[MODULE_NAME].label);
+        // Also hidden messages, which still belong to the scene
+        if (name === message.name && extra?.[MODULE_NAME]?.label) seen.add(extra[MODULE_NAME].label);
         if (SCENE_BREAK.test(mes)) break;
     }
     return seen;
@@ -314,7 +315,7 @@ async function onPromptReady(data) {
 }
 
 /** Text Completion settings that make answers predictable. Some have several names. */
-const NEUTRAL_SAMPLERS = {
+export const NEUTRAL_SAMPLERS = {
     top_k: 1,
     rep_pen: 1,
     repetition_penalty: 1,

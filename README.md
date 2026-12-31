@@ -99,6 +99,28 @@ On phones, both bars only show a few buttons. The others are in the menus **+** 
 
 Tap the pin in a menu to select which buttons are always visible. At first, these are only the ones for API connections, backgrounds, extensions and characters.
 
+## Hide Messages
+
+![Menu for hiding old messages](previews/hide-messages.webp)
+
+Hides many messages at once, like `/hide`. Hidden messages stay in the chat and are not sent to the AI. This makes room in the context.
+
+- **Hide old messages** beside the message input, or in its **+** menu on phones, keeps the selected number of messages and hides all before them. **Unhide all** includes them again.
+- **Hide up to here** in the menu of a message hides it and all before it.
+- Tap the notification to undo.
+
+### Summaries
+
+![Hiding with a summary, the list of summaries, and one summary](previews/summaries.webp)
+
+The AI can read summaries instead of the hidden messages. The prompt then has the character, the summaries and the messages that are not hidden.
+
+- Turn on **Summarize hidden messages** in the menu to do it each time messages are hidden. Without it, use the button in **Summaries**, which is in this menu and in the wand menu.
+- Each hidden part gets its own summary with a name. Long parts are split into several. Select one to change its name or text, to summarize it again, or to delete it. Deleting keeps the messages hidden.
+- Messages are only summarized once. If all messages of a summary are unhidden, it is not in the prompt.
+- Summaries are saved with the chat, and branches keep the ones for their messages.
+- The current API writes them. The stop button cancels. Check the text: models can leave out or confuse something.
+
 ## Sprite Rules
 
 ![List of rules, and one rule](previews/sprite-rules.webp)
@@ -109,7 +131,7 @@ Selects the expression by what happens in the chat, instead of only by emotion. 
 - **Only after** needs another expression first. **Until then, show** is used before that. Example: show `head` only after `pat`, and until then `pat`.
 - Each character message sends two extra requests: which rule applies, and then the expression. The extension remembers which expressions were shown and decides the order, not the AI.
 - **Last message** shows what the AI saw in the last message, and the rule that was used. The browser console shows it for each message as `[Sprite Rules]`.
-- Each character has its own memory. Swiped and deleted messages do not count.
+- Each character has its own memory. Swiped and deleted messages do not count, hidden ones do.
 - A new scene resets the memory: a line with only `***` or `---` in a message, or the **New scene** button.
 - New expressions such as `pat` have to be added under **Custom Expressions** first, with a sprite. With **Filter expressions for available sprites**, rules without a sprite are left out.
 - Requires **Main API** as the Classifier API. Small models make more mistakes.
@@ -134,4 +156,4 @@ On phones, the icons in the top bar and beside the message input keep a distance
 
 ## Files
 
-`index.js` starts the tweaks. Each tweak has its own file: `greeting-gallery.js`, `sprite-set-gallery.js`, `group-sprites.js`, `sprite-view.js`, `sprite-swipe.js`, `landing-page.js`, `group-speakers.js`, `sprite-rules.js`, `message-menu.js`, `message-bar.js` and `top-bar.js`. `sheet.js` has the menus that they share.
+`index.js` starts the tweaks. Each tweak has its own file: `greeting-gallery.js`, `sprite-set-gallery.js`, `group-sprites.js`, `sprite-view.js`, `sprite-swipe.js`, `landing-page.js`, `group-speakers.js`, `sprite-rules.js`, `hide-messages.js`, `summaries.js`, `message-menu.js`, `message-bar.js` and `top-bar.js`. `sheet.js` has the menus that they share.
