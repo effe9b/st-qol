@@ -11,36 +11,68 @@ import { createSpeaker, fetchGroups, findSpeaker } from './sprite-set-gallery.js
 
 const MODULE_NAME = 'sprite_rules';
 const MACRO = 'spriteRules';
-/** Classifier APIs of Character Expressions that use the LLM Prompt: Main API and WebLLM */
-const LLM_APIS = [2, 3];
+/** Classifier API of Character Expressions that uses the LLM Prompt, and lets extensions change it */
+const MAIN_API = 2;
 /** A line with only this starts a new scene */
 const SCENE_BREAK = /^\s*(\*{3,}|-{3,})\s*$/m;
 const FILE_NAME = 'Sprite rules.json';
-const PROMPT = `You are an expression classifier, not a roleplayer. Never continue the story. Choose the sprite that best fits the character who wrote the message to classify.
+const PROMPT = `{{${MACRO}}}`;
+/** Start of the prompt of the first version, which had the rules in it */
+const OLD_PROMPT = 'You are an expression classifier, not a roleplayer. Never continue the story. Choose the sprite that best fits';
+/** Messages before the last one that can belong to the same scene */
+const MAX_CONTEXT = 4;
 
-{{user}}'S PREVIOUS MESSAGE (context only, do not classify it):
-<context>
-{{lastUserMessage}}
-</context>
+/* The first lines also identify the requests */
+const CHECK_START = 'You check what happens in a scene of a story.';
+const EMOTION_START = 'You select the expression of a character in a story.';
+const RESULT_START = 'Answer with exactly this word and nothing else:';
 
-{{${MACRO}}}
+/**
+ * Asks which rule applies. What the character showed before is not mentioned, because the extension decides that.
+ * @param {string[]} events
+ */
+const getCheckPrompt = (events, name, user) => `${CHECK_START} Do not continue the story.
 
-GENERAL RULES
-Use these only if no custom rule gives a label.
-1. Judge the character's own feeling, not {{user}}'s or anyone else's.
-2. If the feeling changes, use the one at the end of the message.
-3. Face, body language and tone count more than spoken words. A forced smile while hurt is not joy.
-4. If feelings are mixed, choose the strongest one that would show on the face.
-5. Prefer a specific label over a broad one, for example embarrassment over nervousness when the character blushes.
-6. Use neutral only if no emotion is shown.
+EVENTS
+0. None of the events below
+${events.map((x, i) => `${i + 1}. ${x}`).join('\n')}
+
+RULES
+- Look at the actions in all messages. If ${user} does something to ${name}, use that action and not the reaction of ${name}.
+- In messages of ${name}, "you" and "your" mean ${user}, and "she", "he" or "they" is usually ${name}.
+- If several events happen, use the last one. If several numbers fit it, use the lowest one.
+- "Anywhere else" means every part of the body that the events above it do not name.
+- Ignore how ${name} feels about it.
+- The number is 0 if no event fits, if the action is done by or to somebody else than in the event, or if Real is no.
+
+Answer with six short lines:
+Action: what is done
+Where: the part of the body, with the word from the event if one fits, or none
+By: name of who does it
+To: name of who it is done to
+Real: yes if it is done in this scene, no if somebody only talks about it, offers it or remembers it
+Number: the number of the event that fits both the action and the part of the body, or 0`;
+
+/** Used if no rule applies. */
+const getEmotionPrompt = (labels, name) => `${EMOTION_START} Do not continue the story.
+
+The character is ${name}. Select the label that fits ${name} at the end of the message.
+- Judge the feeling of ${name}, not the feelings of others.
+- Face, body language and tone count more than spoken words. A forced smile while hurt is not joy.
+- If feelings are mixed, select the strongest one that would show on the face.
+- Prefer a specific label over a broad one. Use neutral only if no emotion is shown.
 
 LABELS
-{{labels}}
+${labels.join(', ')}
 
-Answer with exactly one label from the list, spelled the same way. No explanation, no punctuation, no other words.`;
+Answer with exactly one label from the list and nothing else.`;
 
 /** @type {Map<string, Map<string, string>>} For each sprite folder, the first image of each expression */
 const folders = new Map();
+/** @type {string[]} All expressions, also the ones without a sprite */
+let allLabels = [];
+/** @type {{ message: object, folder: string, prompt: string }|null} Request of Character Expressions that is about to be sent */
+let pending = null;
 /** @type {typeof import('/scripts/extensions/expressions/index.js')|null} */
 let expressions = null;
 /** @type {HTMLElement|null} Content of the open page */
@@ -124,38 +156,201 @@ function isAvailable(label, folder) {
     return !getExpressionSettings().filterAvailable || !sprites || sprites.has(label);
 }
 
-/** @returns {string} The rules for the last message of a character, for the LLM Prompt */
+/** Replaces the names. {{char}} is empty in group chats. */
+function fillNames(text, name) {
+    return getContext().substituteParams(text.trim().replace(/\s+/g, ' ').replace(/[.:]$/, '').replace(/{{char}}|\bthe character\b/gi, () => name));
+}
+
+/** @returns {Rule[]} */
+const getUsableRules = () => getSettings().rules.filter(x => x.when.trim() && x.show);
+
+/** @returns {string} The prompt for the last message of a character, if no rule applies to it */
 function getRulesPrompt() {
-    const { chat, substituteParams } = getContext();
+    const { chat } = getContext();
     const speaker = findSpeaker();
     const message = chat.findLast(x => isFromCharacter(x) && x.extra?.type !== 'narrator');
     if (!message || !speaker) return '';
-    const seen = getSeen(message);
     recordLabel(message, speaker.activePath);
 
-    const lines = [];
-    const labels = new Set();
-    for (const { when, show, after, until } of getSettings().rules) {
-        if (!when.trim() || !show) continue;
-        const isLocked = Boolean(after) && !seen.has(after);
-        const label = isLocked ? until : show;
-        if (label && !isAvailable(label, speaker.activePath)) continue;
-        const trigger = when.trim().replace(/\s+/g, ' ').replace(/[.:]$/, '');
-        labels.add(show);
-        if (label) labels.add(label);
-        if (!isLocked) lines.push(`- If ${trigger} -> "${label}"`);
-        else if (label) lines.push(`- If ${trigger} -> "${label}". In this case, never use "${show}".`);
-        else lines.push(`- If ${trigger}, never use "${show}".`);
-    }
-    if (!lines.length) return '';
+    // Expressions such as "pat" are only for the rules
+    const { custom } = getExpressionSettings();
+    const reserved = new Set(getUsableRules().flatMap(x => [x.show, x.until]).filter(x => custom?.includes(x)));
+    const labels = allLabels.filter(x => !reserved.has(x) && isAvailable(x, speaker.activePath));
+    pending = { message, folder: speaker.activePath, prompt: getEmotionPrompt(labels, message.name) };
+    return pending.prompt;
+}
 
-    const custom = [...labels].filter(x => getExpressionSettings().custom?.includes(x));
-    if (custom.length) lines.push(`- If none of these happens, never use ${custom.map(x => `"${x}"`).join(', ')}.`);
-    const intro = 'CUSTOM RULES\nCheck these from top to bottom. The first rule that clearly matches decides the label, whatever the character feels. '
-        + 'It must really happen in {{user}}\'s previous message or in the message to classify, not just be mentioned, offered, imagined or remembered. '
-        + 'Decide by what happens, not by how the character reacts. If several of these things happen, use the last one.';
-    // {{char}} is empty in group chats
-    return substituteParams([intro, ...lines].join('\n').replace(/{{char}}/gi, message.name));
+/** Models mix up who "you" is, if a character does something to the user. Speech is not changed. */
+function nameUser(text, name) {
+    return text.split(/("[^"\n]*"|\u201C[^\u201D\n]*\u201D)/).map((part, i) => i % 2 ? part : part
+        .replace(/\byou(['\u2019])re\b/gi, () => `${name} is`)
+        .replace(/\byours?\b(?!['\u2019])/gi, () => `${name}'s`)
+        .replace(/\byou(?:rself)?\b(?!['\u2019])/gi, () => name)).join('');
+}
+
+/** @returns {string} The message, and the ones it answers */
+function getScene(message) {
+    const { chat, name1, substituteParams } = getContext();
+    const messages = [message];
+    for (let i = chat.indexOf(message) - 1; i >= 0 && messages.length <= MAX_CONTEXT; i--) {
+        const { is_user, is_system, name, mes } = chat[i];
+        if (is_system) continue;
+        // Older messages were already answered
+        if (SCENE_BREAK.test(messages[0].mes) || (!is_user && (name === message.name || messages[0].is_user))) break;
+        messages.unshift({ name, mes, is_user });
+    }
+    // What is before a scene break is another scene
+    return messages.map(x => {
+        const text = substituteParams(x.mes).split(new RegExp(SCENE_BREAK, 'm')).at(-1).trim();
+        return `MESSAGE OF ${x.name}\n${x.is_user ? text : nameUser(text, name1)}`;
+    }).join('\n\n');
+}
+
+const getWords = text => text.toLowerCase().replace(/{{\w+}}/g, ' ').match(/\p{L}+/gu) ?? [];
+
+/**
+ * Models name the right part of the body, but often the wrong rule for it.
+ * Corrects this for rules that only differ in the part, and end with an "anywhere else" rule.
+ * @param {Rule[]} rules
+ * @param {number} index Rule that the model selected
+ * @param {string} where Part of the body
+ */
+function matchBodyPart(rules, index, where) {
+    const parts = getWords(where).filter(x => x.length > 2 && !['the', 'and', 'her', 'his', 'their'].includes(x));
+    if (!parts.length || /^none\b/i.test(where)) return index;
+    // "{{user}} slaps or hits {{char}}'s face": the actions are before the character
+    const getActions = rule => getWords(rule.when.split(/{{char}}|\bthe character\b/i)[0]).filter(x => x.length > 2 && !/ly$/.test(x));
+    const actions = getActions(rules[index]);
+    const group = rules.map((_, i) => i).filter(i => getActions(rules[i]).some(x => actions.includes(x)));
+    const other = group.find(i => /\b(anywhere|somewhere) else\b/i.test(rules[i].when));
+    if (other === undefined) return index;
+    const named = group.find(i => i !== other && parts.some(x => getWords(rules[i].when).includes(x)));
+    return named ?? other;
+}
+
+/**
+ * Finds the rule that applies to a message.
+ * @returns {Promise<{ index: number, action: string }>} Index of the rule, or -1
+ */
+async function findRule(message, rules) {
+    const { chat, name1, generateRaw } = getContext();
+    const { name } = message;
+    const answer = await generateRaw({
+        systemPrompt: getCheckPrompt(rules.map(x => fillNames(x.when, name)), name, name1),
+        prompt: `SCENE\n${getScene(message)}\n\nEND OF SCENE\nWhich event happens? Answer with the six lines.`,
+        // Lines that start with a name are part of the answer
+        trimNames: false,
+    });
+    const getLine = key => [...answer.matchAll(new RegExp(`^\\W*${key}\\W*:\\W*(.*)$`, 'gim'))].at(-1)?.[1].trim() ?? '';
+    const action = [getLine('Action'), getLine('Where')].filter(x => x && !/^none\b/i.test(x)).join(', ');
+    let index = Number(getLine('Number').match(/\d+/)?.[0] ?? 0) - 1;
+    if (!rules[index] || /^no\b/i.test(getLine('Real'))) index = -1;
+
+    // Models mix up who does it
+    const isSame = (a, b) => a.toLowerCase().startsWith(b.toLowerCase());
+    const by = getLine('By');
+    const to = getLine('To');
+    const when = rules[index]?.when.trim() ?? '';
+    if (name !== name1 && /^{{user}}/i.test(when) && isSame(by, name)) index = -1;
+    if (name !== name1 && /^({{char}}|the character)/i.test(when) && isSame(by, name1) && isSame(to, name)) index = -1;
+    // In group chats, it can happen to another character
+    const others = new Set(chat.filter(x => !x.is_user && !x.is_system && x.name !== name).map(x => x.name));
+    if (/^{{user}}/i.test(when) && (isSame(to, name1) || /^you\b/i.test(to) || [...others].some(x => isSame(to, x) && !isSame(to, name)))) index = -1;
+    if (index >= 0) index = matchBodyPart(rules, index, getLine('Where'));
+    console.debug('[Sprite Rules]', { answer, rule: rules[index] });
+    return { index, action };
+}
+
+/**
+ * Checks the rules before Character Expressions sends its request.
+ * @returns {Promise<string>} Expression of the rule that applies, or an empty string
+ */
+async function checkRules({ message, folder }) {
+    const rules = getUsableRules();
+    // Shown while a message is swiped
+    if (!rules.length || !message.mes || message.mes === '...') return '';
+    const seen = getSeen(message);
+    const { index, action } = await findRule(message, rules);
+    const rule = rules[index];
+    const wanted = !rule ? '' : !rule.after || seen.has(rule.after) ? rule.show : rule.until;
+    const label = wanted && isAvailable(wanted, folder) ? wanted : '';
+    message.extra ??= {};
+    message.extra[MODULE_NAME] = { ...message.extra[MODULE_NAME], action, when: rule ? fillNames(rule.when, message.name) : '' };
+    console.info(`[Sprite Rules] ${message.name}: ${action || 'no action'} -> ${rule ? `rule "${rule.when}" -> ${label || 'emotion'}` : 'no rule, emotion'}`);
+    return label;
+}
+
+/** The prompt is a list of messages with Chat Completion, and otherwise one text. */
+async function onPromptReady(data) {
+    const request = pending;
+    const contains = text => typeof text === 'string' && text.includes(request.prompt);
+    if (!request || !(Array.isArray(data.chat) ? data.chat.some(x => contains(x.content)) : contains(data.prompt))) return;
+    pending = null;
+    // After Character Expressions, which adds its labels to the next request
+    const { eventSource, eventTypes } = getContext();
+    eventSource.makeLast(eventTypes.TEXT_COMPLETION_SETTINGS_READY, onSettingsReady);
+
+    let label = '';
+    // From an earlier swipe
+    delete request.message.extra?.[MODULE_NAME]?.when;
+    try {
+        label = await checkRules(request);
+    } catch (error) {
+        console.error('[Sprite Rules]', error);
+    }
+    // The message is left out if the expression is known. Models could continue the story otherwise.
+    const { substituteParams, mainApi } = getContext();
+    const system = label ? '' : request.prompt;
+    const text = label
+        ? `${RESULT_START} ${label}`
+        : `MESSAGE OF ${request.message.name}\n${substituteParams(request.message.mes)}\n\nEND OF MESSAGE\nWhich label fits?`;
+    if (Array.isArray(data.chat)) {
+        data.chat = [...(system ? [{ role: 'system', content: system }] : []), { role: 'user', content: text }];
+    } else {
+        // Uses the instruct template
+        const { createRawPrompt } = await import('/script.js');
+        data.prompt = createRawPrompt(text, mainApi, false, false, system, '');
+    }
+}
+
+/** Text Completion settings that make answers predictable. Some have several names. */
+const NEUTRAL_SAMPLERS = {
+    top_k: 1,
+    rep_pen: 1,
+    repetition_penalty: 1,
+    repeat_penalty: 1,
+    encoder_repetition_penalty: 1,
+    presence_penalty: 0,
+    frequency_penalty: 0,
+    no_repeat_ngram_size: 0,
+    dry_multiplier: 0,
+    xtc_probability: 0,
+    mirostat: 0,
+    mirostat_mode: 0,
+    smoothing_factor: 0,
+    dynamic_temperature: false,
+    dynatemp_range: 0,
+    min_length: 0,
+    min_tokens: 0,
+    adaptive_target: -0.01,
+    ban_eos_token: false,
+    ignore_eos: false,
+};
+
+/** The same message always gets the same result. */
+function onSettingsReady(settings) {
+    const texts = Array.isArray(settings.messages) ? settings.messages.map(x => x.content) : [settings.prompt];
+    const starts = [CHECK_START, EMOTION_START, RESULT_START];
+    if (!texts.some(text => typeof text === 'string' && starts.some(x => text.includes(x)))) return;
+    if (typeof settings.temperature === 'number') settings.temperature = 0;
+    if (typeof settings.prompt === 'string') {
+        // Samplers for creative writing punish words that are already in the prompt
+        for (const [key, value] of Object.entries(NEUTRAL_SAMPLERS)) {
+            if (settings[key] !== undefined) settings[key] = value;
+        }
+    }
+    // Character Expressions would only allow its own labels
+    if (settings.json_schema) delete settings.json_schema;
 }
 
 function setPrompt(prompt) {
@@ -169,7 +364,7 @@ function setEnabled(enabled) {
     if (enabled) {
         settings.previousPrompt = getExpressionSettings().llmPrompt;
         setPrompt(PROMPT);
-        // The other strategy sends the whole chat, with the prompt at its end
+        // The other strategy collects the whole chat first
         document.getElementById('expression_prompt_raw').click();
     } else if (settings.previousPrompt !== undefined) {
         setPrompt(settings.previousPrompt);
@@ -183,7 +378,7 @@ function setEnabled(enabled) {
 
 function selectMainApi() {
     const select = /** @type {HTMLSelectElement} */ (document.getElementById('expression_api'));
-    select.value = String(LLM_APIS[0]);
+    select.value = String(MAIN_API);
     select.dispatchEvent(new Event('change', { bubbles: true }));
     render();
 }
@@ -193,7 +388,8 @@ async function loadFolders() {
     const { characters, characterId, groups, groupId } = getContext();
     if (!expressions) return;
     const avatars = groupId ? groups.find(x => x.id === groupId)?.members ?? [] : [characters[characterId]?.avatar];
-    const labels = await expressions.getExpressionsList();
+    const labels = [...await expressions.getExpressionsList()];
+    allLabels = labels;
     await Promise.all(avatars.map(async avatar => {
         const character = characters.find(x => x.avatar === avatar);
         if (!character) return;
@@ -275,15 +471,25 @@ function renderList() {
     checkbox.checked = isEnabled();
     checkbox.addEventListener('change', () => setEnabled(checkbox.checked));
     toggle.append(checkbox, createElement('span', '', t`Use sprite rules`));
-    const hint = createElement('small', '', t`Replaces the LLM Prompt of Character Expressions. Each character message sends an extra request.`);
+    const hint = createElement('small', '', t`Replaces the LLM Prompt of Character Expressions. Each character message sends two extra requests.`);
 
     const content = [header, toggle, hint];
-    if (isEnabled() && !LLM_APIS.includes(Number(getExpressionSettings().api))) {
+    if (isEnabled() && Number(getExpressionSettings().api) !== MAIN_API) {
         const notice = createElement('div', 'sprite-rules-notice');
         const button = createElement('button', 'menu_button', t`Select Main API`);
         button.addEventListener('click', selectMainApi);
-        notice.append(createElement('span', '', t`Requires Main API or WebLLM as the Classifier API.`), button);
+        notice.append(createElement('span', '', t`Requires Main API as the Classifier API.`), button);
         content.push(notice);
+    }
+
+    const checked = isEnabled() && chat.findLast(isFromCharacter);
+    if (checked && checked.extra?.[MODULE_NAME]?.when !== undefined) {
+        const { action, when, label } = checked.extra[MODULE_NAME];
+        const last = createElement('div', 'sprite-rules-last');
+        last.append(createElement('small', '', `${t`Last message`}: ${checked.name}`),
+            createElement('span', '', action || t`No action`),
+            createElement('small', '', `${when || t`No rule`} → ${label ?? ''}`));
+        content.push(last);
     }
 
     const list = createElement('div', 'sprite-rules-list');
@@ -328,7 +534,7 @@ async function renderEditor() {
     const { rules } = getSettings();
     const index = edited;
     const rule = rules[index];
-    const labels = await expressions.getExpressionsList();
+    const labels = [...await expressions.getExpressionsList()];
     if (!page || edited !== index) return;
     // Those with sprites first
     labels.sort((a, b) => Number(Boolean(getImage(b))) - Number(Boolean(getImage(a))) || a.localeCompare(b));
@@ -372,8 +578,19 @@ async function renderEditor() {
     });
     when.append(createElement('span', '', t`If`), input);
 
+    // Not in the placeholder, which is hidden while writing
+    const tips = createElement('ul', 'sprite-rule-tips');
+    tips.append(...[
+        t`Start with who does it: {{user}} or {{char}}`,
+        t`Avoid "is patted by {{user}}"`,
+        t`Action first, then the part of the body: {{user}} pats, strokes or rubs the character's head or hair`,
+        t`One event per rule, without feelings or reactions`,
+        t`For the rest of the body, add a last rule with the same actions: {{user}} pats, strokes or rubs the character anywhere else`,
+    ].map(x => createElement('li', '', x)));
+
     const fields = [
         when,
+        tips,
         createSelect(rule, 'show', t`Show`, labels, render),
         createSelect(rule, 'after', t`Only after this expression was shown in the scene`, labels, render),
     ];
@@ -457,8 +674,12 @@ export function initSpriteRules() {
     const load = () => loadFolders().catch(error => console.error('[Sprite Rules]', error));
     import('/scripts/extensions/expressions/index.js').then(module => {
         expressions = module;
+        if (isEnabled() && getExpressionSettings().llmPrompt.startsWith(OLD_PROMPT)) setPrompt(PROMPT);
         load();
     }, error => console.warn('[Sprite Rules]', error));
+    eventSource.on(eventTypes.CHAT_COMPLETION_PROMPT_READY, onPromptReady);
+    eventSource.on(eventTypes.GENERATE_AFTER_COMBINE_PROMPTS, onPromptReady);
+    eventSource.on(eventTypes.CHAT_COMPLETION_SETTINGS_READY, onSettingsReady);
     // Sprites can be added at any time, and the sprite set can change
     for (const event of [eventTypes.CHAT_CHANGED, eventTypes.MESSAGE_SENT]) eventSource.on(event, load);
 }

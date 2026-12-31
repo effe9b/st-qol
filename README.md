@@ -107,11 +107,22 @@ Selects the expression by what happens in the chat, instead of only by emotion. 
 
 - **If** describes what has to happen, such as `{{user}} pats the character's head`. **Show** is the expression for it. Rules higher in the list take priority.
 - **Only after** needs another expression first. **Until then, show** is used before that. Example: show `head` only after `pat`, and until then `pat`.
+- Each character message sends two extra requests: which rule applies, and then the expression. The extension remembers which expressions were shown and decides the order, not the AI.
+- **Last message** shows what the AI saw in the last message, and the rule that was used. The browser console shows it for each message as `[Sprite Rules]`.
 - Each character has its own memory. Swiped and deleted messages do not count.
 - A new scene resets the memory: a line with only `***` or `---` in a message, or the **New scene** button.
 - New expressions such as `pat` have to be added under **Custom Expressions** first, with a sprite. With **Filter expressions for available sprites**, rules without a sprite are left out.
-- Requires **Main API** or **WebLLM** as the Classifier API. Custom expressions do not work with llama.cpp and TabbyAPI in Text Completion.
+- Requires **Main API** as the Classifier API. Small models make more mistakes.
+- With KoboldCpp, start it with `--smartcache 5`. The chat and the rules then stay in memory between the requests, so replies start sooner. This uses more RAM.
 - The file buttons import and export the rules.
+
+### Writing Rules
+
+- Start with who does it: `{{user}} pats the character on the head`, or `{{char}} is crying`. Avoid `the character is patted by {{user}}`: such a rule can be ignored.
+- Write `{{user}}`, and `{{char}}` or `the character`. Only these are replaced with the names.
+- Write the action first, then the character and the part of the body. Similar words help: `{{user}} pats, strokes or rubs the character's head, hair or ears`.
+- One event per rule, without feelings or reactions.
+- For parts of the body, end with a rule for `anywhere else`. The same actions, such as `pats, strokes or rubs`, should be in all of these rules.
 
 ## Edge Space
 

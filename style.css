@@ -1656,6 +1656,15 @@ body.qol-top-bar #top-settings-holder > .qol-drawer-hidden:not(:has(> .openDrawe
     min-height: 40px;
 }
 
+.sprite-rules-last {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    padding: 8px 12px;
+    border-left: 3px solid var(--SmartThemeQuoteColor);
+    overflow-wrap: anywhere;
+}
+
 .sprite-rules-list {
     display: flex;
     flex-direction: column;
@@ -1726,6 +1735,16 @@ body.qol-top-bar #top-settings-holder > .qol-drawer-hidden:not(:has(> .openDrawe
     display: flex;
     flex-direction: column;
     gap: 4px;
+}
+
+.sprite-rule-tips {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    margin: 0;
+    padding-left: 18px;
+    font-size: 0.9em;
+    opacity: 0.8;
 }
 
 .sprite-rule-field .text_pole {
